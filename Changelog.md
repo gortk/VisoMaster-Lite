@@ -1,3 +1,8 @@
+### 1.0.18
+
+- More high res swaps optimizations for those that do those kind of jobs. Again, nothing super perceptible.
+- Fixed the tensor engines creation pop up so it doesn't display that stray log line on the bottom of the window.
+
 ### 1.0.17
 
 - NEW: Extension manager. Now you can download and update extension from inside the app like in Stable Diffusion.
