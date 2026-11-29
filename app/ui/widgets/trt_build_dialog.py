@@ -102,8 +102,6 @@ class TrtBuildDialog(QtWidgets.QDialog):
         self._bar.setRange(0, 0)  # TensorRT reports no percentage: busy bar
         self._bar.setTextVisible(False)
 
-        self._status_label = QtWidgets.QLabel("")
-        self._status_label.setEnabled(False)  # dimmed by the active theme
         self._queue_label = QtWidgets.QLabel("")
         self._hint_label = QtWidgets.QLabel(
             "This can take several minutes and only happens once per model."
@@ -115,7 +113,6 @@ class TrtBuildDialog(QtWidgets.QDialog):
         layout.addWidget(self._title_label)
         layout.addLayout(form)
         layout.addWidget(self._bar)
-        layout.addWidget(self._status_label)
         layout.addWidget(self._queue_label)
         layout.addWidget(self._hint_label)
 
@@ -202,12 +199,6 @@ class TrtBuildDialog(QtWidgets.QDialog):
         self._model_value.setText(job.model)
         self._attempt_value.setText(f"{job.attempt} of {job.max_attempts}")
         self._elapsed_value.setText(_format_elapsed(time.monotonic() - job.started))
-        metrics = self._status_label.fontMetrics()
-        self._status_label.setText(
-            metrics.elidedText(
-                job.status, QtCore.Qt.TextElideMode.ElideRight, 400
-            )
-        )
         others = len(self._jobs) - 1
         self._queue_label.setText(
             f"{others} more engine build{'s' if others != 1 else ''} running"

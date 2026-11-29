@@ -7,6 +7,7 @@ import torch
 from torchvision.transforms import v2
 import kornia.geometry.transform as kgm
 
+from app.processors.utils import faceutil
 from app.processors.models_data import landmark_point_counts
 from app.helpers.miscellaneous import (
     ParametersDict,
@@ -1106,23 +1107,15 @@ class StandardProcessor:
             parameters["SwapModelSelection"], kps_5
         )
 
-        M_tensor = (
-            torch.from_numpy(cast(np.ndarray, tform.params)[0:2])
-            .float()
-            .unsqueeze(0)
-            .to(img.device)
-        )
-
-        # Cast to float32 for Kornia
+        # Cast to float32 for Kornia, but only for the part of the frame this
+        # 512px crop samples from (no full-frame float32 copy).
         img_b = img.unsqueeze(0) if img.dim() == 3 else img
-        img_b_float = img_b.float()
 
-        face_512_aligned = kgm.warp_affine(
-            img_b_float,
-            M_tensor,
-            dsize=(512, 512),
+        face_512_aligned = faceutil.warp_affine_roi(
+            img_b,
+            cast(np.ndarray, tform.params)[0:2],
+            (512, 512),
             mode=interp_mode,
-            align_corners=True,
         ).squeeze(0)
 
         # Convert back to original dtype (uint8)

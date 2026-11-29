@@ -227,13 +227,144 @@ def pad_image_by_size(img, image_size):
     return img
 
 
+# ---------------------------------------------------------------------------
+# ROI-only affine warping
+#
+# Every face crop (detector input, 5/68/203-point landmarks, ArcFace, swapper
+# 512px crop, ...) is a small affine warp out of a full frame. Casting the *whole*
+# frame to float32 first costs ~100 MB of VRAM and several full-frame memory passes
+# per call at 4K (a quarter of that at 1080p), although the crop only reads a few
+# hundred pixels per side. These helpers cast and read only the source rectangle
+# the crop actually samples from.
+# ---------------------------------------------------------------------------
+# Source pixels kept around the sampled rectangle. Bilinear needs 1, bicubic 2.
+_ROI_MARGIN = 3
+
+
+def warp_affine_roi(
+    img_b: torch.Tensor,
+    M,
+    dsize,
+    mode: str = "bilinear",
+    padding_mode: str = "zeros",
+    align_corners: bool = True,
+    pad_to=None,
+) -> torch.Tensor:
+    """
+    Drop-in replacement for ``kgm.warp_affine(img_b.float(), M[None], dsize, ...)``
+    that only casts / reads the part of ``img_b`` the output crop samples from.
+
+    Args:
+        img_b: ``(B, C, H, W)`` tensor of any dtype (typically uint8, full frame).
+        M: ``2x3`` (or ``3x3``) numpy matrix mapping source -> crop coordinates.
+        dsize: ``(height, width)`` of the output crop.
+        mode / padding_mode / align_corners: forwarded to Kornia.
+        pad_to: optional ``(h, w)``. Emulates ``pad_image_by_size``: a source frame
+            smaller than this is treated as zero-padded on the right / bottom, which
+            only matters for ``border`` / ``reflection`` padding on small frames.
+
+    Returns:
+        ``(B, C, dsize[0], dsize[1])`` float32 tensor, equal (up to float rounding)
+        to the full-frame warp. Falls back to the full-frame warp whenever the ROI
+        cannot be determined safely (singular matrix, crop entirely off-frame, ...).
+    """
+    out_h, out_w = int(dsize[0]), int(dsize[1])
+    M_np = np.asarray(M, dtype=np.float64)[:2, :]
+    src_h, src_w = int(img_b.shape[-2]), int(img_b.shape[-1])
+    pad_h = pad_w = 0
+    if pad_to is not None:
+        pad_h = max(int(pad_to[0]) - src_h, 0)
+        pad_w = max(int(pad_to[1]) - src_w, 0)
+    eff_h, eff_w = src_h + pad_h, src_w + pad_w  # virtual (zero padded) frame size
+
+    roi = None
+    if padding_mode in ("zeros", "border", "reflection") and out_h > 0 and out_w > 0:
+        try:
+            inv = np.linalg.inv(np.vstack([M_np, [0.0, 0.0, 1.0]]))
+        except np.linalg.LinAlgError:
+            inv = None
+        if inv is not None:
+            corners = np.array(
+                [
+                    [0.0, 0.0, 1.0],
+                    [out_w - 1.0, 0.0, 1.0],
+                    [0.0, out_h - 1.0, 1.0],
+                    [out_w - 1.0, out_h - 1.0, 1.0],
+                ]
+            ).T
+            sp = inv @ corners
+            if np.all(np.isfinite(sp)):
+                x0 = max(int(math.floor(sp[0].min())) - _ROI_MARGIN, 0)
+                y0 = max(int(math.floor(sp[1].min())) - _ROI_MARGIN, 0)
+                x1 = min(int(math.ceil(sp[0].max())) + _ROI_MARGIN + 1, eff_w)
+                y1 = min(int(math.ceil(sp[1].max())) + _ROI_MARGIN + 1, eff_h)
+                if x1 - x0 >= 2 and y1 - y0 >= 2:
+                    roi = (x0, y0, x1, y1)
+
+    if roi is None:
+        src = img_b.float()
+        if pad_h or pad_w:
+            src = F.pad(src, (0, pad_w, 0, pad_h), mode="constant", value=0)
+        M_use = M_np
+    else:
+        x0, y0, x1, y1 = roi
+        ex1, ey1 = min(x1, src_w), min(y1, src_h)  # real (non padded) part of the ROI
+        if ex1 - x0 >= 1 and ey1 - y0 >= 1:
+            src = img_b[..., y0:ey1, x0:ex1].float()
+            if ex1 < x1 or ey1 < y1:
+                src = F.pad(src, (0, x1 - ex1, 0, y1 - ey1), mode="constant", value=0)
+        else:
+            src = torch.zeros(
+                tuple(img_b.shape[:-2]) + (y1 - y0, x1 - x0),
+                dtype=torch.float32,
+                device=img_b.device,
+            )
+        # dst = A @ (src_local + (x0, y0)) + t  ->  shift the translation column
+        M_use = M_np.copy()
+        M_use[:, 2] += M_np[:, 0] * x0 + M_np[:, 1] * y0
+
+    M_t = torch.from_numpy(np.ascontiguousarray(M_use)).float().unsqueeze(0).to(img_b.device)
+    return kgm.warp_affine(
+        src,
+        M_t,
+        dsize=(out_h, out_w),
+        mode=mode,
+        padding_mode=padding_mode,
+        align_corners=align_corners,
+    )
+
+
+def affine_dst_roi(M, src_hw, dst_hw, margin: int = _ROI_MARGIN):
+    """
+    Rectangle ``(x0, y0, x1, y1)`` (``x1`` / ``y1`` exclusive), clamped to the
+    destination, that a ``src_hw`` crop covers after the forward affine ``M``
+    (source -> destination), including the 1 px bilinear spill and ``margin``.
+
+    Every destination pixel outside it receives exactly zero from a zero-padded
+    warp, so a paste-back can blend inside this rectangle only.
+    Returns ``None`` when it cannot be computed or is empty (callers should then
+    use the full-frame path).
+    """
+    sh, sw = int(src_hw[0]), int(src_hw[1])
+    dh, dw = int(dst_hw[0]), int(dst_hw[1])
+    M_np = np.asarray(M, dtype=np.float64)[:2, :]
+    pts = np.array([[-1.0, -1.0], [sw, -1.0], [-1.0, sh], [sw, sh]], dtype=np.float64)
+    dst = pts @ M_np[:, :2].T + M_np[:, 2]
+    if not np.all(np.isfinite(dst)):
+        return None
+    x0 = max(int(math.floor(dst[:, 0].min())) - margin, 0)
+    y0 = max(int(math.floor(dst[:, 1].min())) - margin, 0)
+    x1 = min(int(math.ceil(dst[:, 0].max())) + margin + 1, dw)
+    y1 = min(int(math.ceil(dst[:, 1].max())) + margin + 1, dh)
+    if x1 <= x0 or y1 <= y0:
+        return None
+    return x0, y0, x1, y1
+
+
 def transform(img, center, output_size, scale, rotation):
     """
     OPTIMIZED: GPU Warping using Kornia.
     """
-    # pad image by image size
-    img = pad_image_by_size(img, output_size)
-
     scale_ratio = scale
     rot = float(rotation) * np.pi / 180.0
     t1 = trans.SimilarityTransform(scale=scale_ratio)
@@ -245,16 +376,15 @@ def transform(img, center, output_size, scale, rotation):
     t = t1 + t2 + t3 + t4
     M = t.params[0:2]
 
-    # Kornia GPU affine
-    M_tensor = torch.from_numpy(M).float().unsqueeze(0).to(img.device)
+    # Kornia GPU affine, restricted to the part of the frame the crop samples from
     img_b = img.unsqueeze(0) if img.dim() == 3 else img
 
-    cropped = kgm.warp_affine(
-        img_b.float(),
-        M_tensor,
-        dsize=(output_size, output_size),
+    cropped = warp_affine_roi(
+        img_b,
+        M,
+        (output_size, output_size),
         mode="bilinear",
-        align_corners=True,
+        pad_to=(output_size, output_size),
     ).squeeze(0)
 
     return cropped.to(img.dtype), M
@@ -597,9 +727,6 @@ def warp_face_by_bounding_box(img, bboxes, image_size=112):
     """
     OPTIMIZED: GPU Warping using Kornia.
     """
-    # pad image by image size
-    img = pad_image_by_size(img, image_size)
-
     source_points = np.array(
         [
             [bboxes[0], bboxes[1]],
@@ -616,15 +743,14 @@ def warp_face_by_bounding_box(img, bboxes, image_size=112):
     tform = trans.SimilarityTransform.from_estimate(source_points, target_points)
     M = tform.params[0:2]
 
-    M_tensor = torch.from_numpy(M).float().unsqueeze(0).to(img.device)
     img_b = img.unsqueeze(0) if img.dim() == 3 else img
 
-    img_warped = kgm.warp_affine(
-        img_b.float(),
-        M_tensor,
-        dsize=(image_size, image_size),
+    img_warped = warp_affine_roi(
+        img_b,
+        M,
+        (image_size, image_size),
         mode="bilinear",
-        align_corners=True,
+        pad_to=(image_size, image_size),
     ).squeeze(0)
 
     return img_warped.to(img.dtype), M
@@ -640,24 +766,20 @@ def warp_face_by_face_landmark_5(
     """
     OPTIMIZED: GPU Warping using Kornia.
     """
-    # pad image by image size
-    img = pad_image_by_size(img, image_size)
-
     M, pose_index = estimate_norm(kpss, image_size, mode=mode)
 
-    M_tensor = torch.from_numpy(M).float().unsqueeze(0).to(img.device)
     img_b = img.unsqueeze(0) if img.dim() == 3 else img
 
     mode_kgm = (
         "nearest" if interpolation == v2.InterpolationMode.NEAREST else "bilinear"
     )
 
-    img_warped = kgm.warp_affine(
-        img_b.float(),
-        M_tensor,
-        dsize=(image_size, image_size),
+    img_warped = warp_affine_roi(
+        img_b,
+        M,
+        (image_size, image_size),
         mode=mode_kgm,
-        align_corners=True,
+        pad_to=(image_size, image_size),
     ).squeeze(0)
 
     return img_warped.to(img.dtype), M
@@ -700,23 +822,19 @@ def warp_face_by_bounding_box_for_landmark_68(img, bbox, input_size):
     """
     OPTIMIZED: GPU Warping using Kornia.
     """
-    # pad image by image size
-    img = pad_image_by_size(img, input_size[0])
-
     scale = 195 / np.subtract(bbox[2:], bbox[:2]).max()
     translation = (256 - np.add(bbox[2:], bbox[:2]) * scale) * 0.5
     affine_matrix = np.array([[scale, 0, translation[0]], [0, scale, translation[1]]])
 
-    M_tensor = torch.from_numpy(affine_matrix).float().unsqueeze(0).to(img.device)
     img_b = img.unsqueeze(0) if img.dim() == 3 else img
 
     crop_image = (
-        kgm.warp_affine(
-            img_b.float(),
-            M_tensor,
-            dsize=(input_size[1], input_size[0]),
+        warp_affine_roi(
+            img_b,
+            affine_matrix,
+            (input_size[1], input_size[0]),
             mode="bilinear",
-            align_corners=True,
+            pad_to=(input_size[0], input_size[0]),
         )
         .squeeze(0)
         .to(img.dtype)
@@ -1866,9 +1984,6 @@ def warp_face_by_face_landmark_x(
     # Unused rendering parameters safely purged from downstream kwargs
     transform_kwargs.pop("interpolation", None)
 
-    # Pad image if necessary to prevent out-of-bounds indexing
-    img = pad_image_by_size(img, dsize)
-
     # Estimate similarity transform matrix
     M_o2c, M_c2o = _estimate_similar_transform_from_pts(
         pts,
@@ -1880,10 +1995,16 @@ def warp_face_by_face_landmark_x(
         **transform_kwargs,
     )
 
-    # GPU-accelerated affine warp via Kornia
-    warped_img = transform_img_kgm(
-        img.float(), M_o2c, dsize=dsize, padding_mode=padding_mode
-    )
+    # GPU-accelerated affine warp via Kornia, restricted to the part of the frame
+    # the crop samples from (no full-frame float32 copy)
+    warped_img = warp_affine_roi(
+        img.unsqueeze(0),
+        M_o2c,
+        (dsize, dsize),
+        mode="bilinear",
+        padding_mode=padding_mode,
+        pad_to=(dsize, dsize),
+    ).squeeze(0)
 
     return warped_img.to(img.dtype), M_o2c, M_c2o
 
@@ -2102,10 +2223,10 @@ def paste_back_adv(
     mask_warped.clamp_(0.0, 1.0)
 
     # 5. Extract original region, blend in-place, and insert back
+    # Only the ROI is cast to float; the rest of the frame is never touched.
     img_is_uint8 = img.dtype == torch.uint8
-    img_float = img.float() / 255.0 if img_is_uint8 else img
-
-    target_roi = img_float[:, top:bottom, left:right]
+    roi_view = img[:, top:bottom, left:right]
+    target_roi = roi_view.float() / 255.0 if img_is_uint8 else roi_view
 
     # In-place blending logic
     blended_roi = (img_warped * mask_warped) + (target_roi * (1.0 - mask_warped))

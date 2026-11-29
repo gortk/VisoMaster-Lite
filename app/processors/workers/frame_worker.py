@@ -957,23 +957,16 @@ class FrameWorker(threading.Thread):
         Returns:
             Tuple ``(face_512, face_384, face_256, face_128)``, all CHW uint8 tensors.
         """
-        M_tensor = (
-            torch.from_numpy(cast(np.ndarray, tform.params)[0:2])
-            .float()
-            .unsqueeze(0)
-            .to(img.device)
-        )
-
-        # Cast to float32 for Kornia's grid_sample compatibility on CUDA
+        # Cast to float32 for Kornia's grid_sample compatibility on CUDA. Only the
+        # part of the frame this 512px crop samples from is cast and read; a
+        # full-frame float32 copy costs ~100 MB per face at 4K.
         img_b = img.unsqueeze(0) if img.dim() == 3 else img
-        img_b_float = img_b.float()
 
-        original_face_512 = kgm.warp_affine(
-            img_b_float,
-            M_tensor,
-            dsize=(512, 512),
+        original_face_512 = faceutil.warp_affine_roi(
+            img_b,
+            cast(np.ndarray, tform.params)[0:2],
+            (512, 512),
             mode=interp_mode,
-            align_corners=True,
         ).squeeze(0)
 
         # Convert back to original dtype (uint8) before passing to torchvision resizers

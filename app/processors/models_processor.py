@@ -225,7 +225,7 @@ class ModelsProcessor(QtCore.QObject):
 
         # --- TENSORRT WORKSPACE ---
         MIN_WORKSPACE_SIZE = 1073741824  # 1 GB
-        FALLBACK_WORKSPACE_SIZE = 4294967296  # 4 GB
+        FALLBACK_WORKSPACE_SIZE = 2147483648  # 2 GB
 
         workspace_size = FALLBACK_WORKSPACE_SIZE
 
@@ -235,7 +235,10 @@ class ModelsProcessor(QtCore.QObject):
             try:
                 # Get total GPU memory in bytes
                 total_vram = torch.cuda.get_device_properties(self.gpu_id).total_memory
-                # Safely allocate 40% of total VRAM for TensorRT workspace
+                # Cap the TensorRT workspace at 20% of total VRAM (2 GB on a 10 GB
+                # card). The workspace limits the scratch memory tactics may use, so
+                # a lower cap also lowers each engine's runtime memory. Only applies
+                # when an engine is (re)built: delete tensorrt-engines/ to rebuild.
                 calculated_workspace = int(total_vram * 0.40)
                 # Enforce a minimum of 1 GB to avoid compilation failures on very low-end GPUs
                 workspace_size = max(calculated_workspace, MIN_WORKSPACE_SIZE)

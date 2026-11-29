@@ -3272,28 +3272,80 @@ class PipelineProcessor:
         )
         dsize = (img.shape[1], img.shape[2])
 
-        swap_full = kgm.warp_affine(
-            swap.unsqueeze(0).float(),
-            M_inv,
-            dsize=dsize,
-            mode="bilinear",
-            padding_mode="zeros",
-            align_corners=True,
-        ).squeeze(0)
-        swap_mask_full = kgm.warp_affine(
-            swap_mask.unsqueeze(0).float(),
-            M_inv,
-            dsize=dsize,
-            mode="bilinear",
-            padding_mode="zeros",
-            align_corners=True,
-        ).squeeze(0)
-
-        img = (
-            (swap_full + (img.float() * (1.0 - swap_mask_full)))
-            .clamp_(0, 255)
-            .type(torch.uint8)
+        # ROI-only paste-back: the swapped face only touches a small rectangle of
+        # the frame, so warp + blend inside that rectangle instead of building
+        # full-frame float32 tensors (~400 MB of temporaries per face at 4K).
+        # Outside the rectangle the warped mask is exactly 0, so the frame is
+        # unchanged there, exactly as in the full-frame path.
+        paste_roi = faceutil.affine_dst_roi(
+            M_inv_np[0:2], (swap.shape[-2], swap.shape[-1]), dsize
         )
+        if paste_roi is not None:
+            px0, py0, px1, py1 = paste_roi
+            M_inv_roi_np = np.array(M_inv_np[0:2], dtype=np.float64)
+            M_inv_roi_np[0, 2] -= px0
+            M_inv_roi_np[1, 2] -= py0
+            M_inv_roi = (
+                torch.from_numpy(M_inv_roi_np)
+                .float()
+                .unsqueeze(0)
+                .to(self.worker.models_processor.device)
+            )
+            roi_dsize = (py1 - py0, px1 - px0)
+
+            swap_roi = kgm.warp_affine(
+                swap.unsqueeze(0).float(),
+                M_inv_roi,
+                dsize=roi_dsize,
+                mode="bilinear",
+                padding_mode="zeros",
+                align_corners=True,
+            ).squeeze(0)
+            swap_mask_roi = kgm.warp_affine(
+                swap_mask.unsqueeze(0).float(),
+                M_inv_roi,
+                dsize=roi_dsize,
+                mode="bilinear",
+                padding_mode="zeros",
+                align_corners=True,
+            ).squeeze(0)
+
+            blended_roi = (
+                (swap_roi + (img[:, py0:py1, px0:px1].float() * (1.0 - swap_mask_roi)))
+                .clamp_(0, 255)
+                .type(torch.uint8)
+            )
+
+            # The input frame must stay untouched (the caller may still hold it).
+            if img.dtype == torch.uint8:
+                img_out = img.clone()
+            else:
+                img_out = img.clamp(0, 255).type(torch.uint8)
+            img_out[:, py0:py1, px0:px1] = blended_roi
+            img = img_out
+        else:
+            swap_full = kgm.warp_affine(
+                swap.unsqueeze(0).float(),
+                M_inv,
+                dsize=dsize,
+                mode="bilinear",
+                padding_mode="zeros",
+                align_corners=True,
+            ).squeeze(0)
+            swap_mask_full = kgm.warp_affine(
+                swap_mask.unsqueeze(0).float(),
+                M_inv,
+                dsize=dsize,
+                mode="bilinear",
+                padding_mode="zeros",
+                align_corners=True,
+            ).squeeze(0)
+
+            img = (
+                (swap_full + (img.float() * (1.0 - swap_mask_full)))
+                .clamp_(0, 255)
+                .type(torch.uint8)
+            )
 
         if parameters.get("AutoMouthShowDebugOutlineToggle", False):
             for _mask_512, _color in [
