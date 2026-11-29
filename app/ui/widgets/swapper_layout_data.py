@@ -1762,14 +1762,21 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
         },
         "KpsAutoScaleEnableToggle": {
             "level": 2,
-            "label": "Automatic Keypoints Scale",
+            "label": "Automatic Keypoints Scale 💬",
             "default": False,
             "parentToggle": "FaceAdjEnableToggle",
             "requiredToggleValue": True,
             "exec_function": control_actions.handle_kps_auto_scale_toggle,
             "exec_function_args": [],
-            "help": "Analyzes each target face with the 203-point landmark model and automatically sets Keypoints X-Axis, Y-Axis and Scale to the values that best align the detector keypoints with the real eye, nose and mouth positions. The manual Keypoints sliders are ignored while this is enabled. Costs one extra landmark inference per face and frame.",
-        },
+            "help": (
+                "Analyzes each target face with the 203-point landmark model and automatically \n"
+                "sets Keypoints X-Axis, Y-Axis and Scale to the values that best align the \n"
+                "detector keypoints with the real eye, nose and mouth positions.\n"
+                "The manual Keypoints sliders are ignored while this is enabled.\n"
+                "⚠Costs one extra landmark inference per face and frame. Makes recording slightly slower\n"
+                "💡 Better suited for small clips"
+            ),
+            },
         "KpsXSlider": {
             "level": 2,
             "label": "Keypoints X-Axis",
