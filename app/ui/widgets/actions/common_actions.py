@@ -362,6 +362,10 @@ def set_parameter_row_visibility(current_widget, visible: bool):
     if hasattr(current_widget, "line_edit") and current_widget.line_edit:
         current_widget.line_edit.setVisible(visible)
 
+def _selection_value_matches(current_text: str, required_value) -> bool:
+    if isinstance(required_value, (list, tuple, set)):
+        return current_text in required_value
+    return current_text == required_value
 
 # Function to Hide Elements conditionally from values in LayoutData (Currently supports using Selection box and Toggle button to hide other widgets)
 def show_hide_related_widgets(
@@ -395,7 +399,7 @@ def show_hide_related_widgets(
                     selection_condition_met = True
                     for p_sel, req_val in zip(parent_selections, required_values):
                         sel_widget = main_window.parameter_widgets.get(p_sel)
-                        if not sel_widget or sel_widget.currentText() != req_val:
+                        if not sel_widget or not _selection_value_matches(sel_widget.currentText(), req_val):
                             selection_condition_met = False
                             break
 
@@ -476,7 +480,7 @@ def show_hide_related_widgets(
                     if parent_selections:
                         for p_sel, req_val in zip(parent_selections, required_values):
                             sel_widget = main_window.parameter_widgets.get(p_sel)
-                            if sel_widget and sel_widget.currentText() != req_val:
+                            if sel_widget and not _selection_value_matches(sel_widget.currentText(), req_val):
                                 selection_condition_met = False
                                 break
 

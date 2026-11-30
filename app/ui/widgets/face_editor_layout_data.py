@@ -4,8 +4,6 @@ from app.ui.widgets.actions import face_editor_profile_actions
 
 FACE_EDITOR_LAYOUT_DATA: Any = {  # noqa: F811
     "": {
-        # ---------------- GENERAL ----------------
-        "__sep_general__": {"level": 1, "type": "separator", "label": "GENERAL", "help": ""},
         "FaceEditorBeforeTypeSelection": {
             "level": 1,
             "label": "Pipeline Position",
@@ -15,41 +13,55 @@ FACE_EDITOR_LAYOUT_DATA: Any = {  # noqa: F811
                 "After Texture Transfer",
                 "After Second Restorer",
             ],
-            "default": "Beginning",
-            "help": "Select the Face Pose/Expression Editor position in the pipeline.",
+            "default": "After Second Restorer",
+            "help": (
+                "Selects where the Face Pose/Expression Editor runs in the pipeline.\n"
+                "💡 Recommended use 'After Second Restorer' for a better result"
+            ),
         },
         "FaceEditorCropScaleDecimalSlider": {
             "level": 1,
-            "label": "Head Crop Size  (💬)",
+            "label": "Head Crop Size",
             "min_value": "1.50",
             "max_value": "4.00",
             "default": "2.50",
             "step": 0.05,
             "decimals": 2,
-            "help": "How much of the frame around the head is included in the crop used by the expression and pose models. Higher = more context (hair, shoulders, background); lower = larger face in the model input. Increase if the top of the head or chin is being cut off, or if the head is heavily turned. Decrease if motion looks weak or the output looks soft.",
+            "help": (
+                "Controls how much of the frame around the head is\n"
+                "included in the crop supplied to the expression and\n"
+                "pose models.\n"
+                "Higher values include more context, such as hair,\n"
+                "shoulders, and background. Lower values make the face\n"
+                "larger in the model input.\n\n"
+                "Increase it if the head is cropped, especially around\n"
+                "the top or chin, or when the head is heavily turned.\n"
+                "Decrease it if movements look weak or the output looks\n"
+                "soft.\n"
+                "💡 Recommended leave this at defaults"
+            ),
         },
         "FaceEditorVYRatioDecimalSlider": {
             "level": 1,
-            "label": "Vertical Framing  (💬)",
+            "label": "Vertical Framing",
             "min_value": "-0.200",
             "max_value": "0.200",
             "default": "-0.125",
             "step": 0.001,
             "decimals": 3,
-            "help": "Shifts the crop window up or down. Negative moves it up, positive moves it down. Make it more negative if the forehead or hair clips at the top; make it less negative if too much empty space sits above the head.",
-        },
-        "FaceEditorBlurAmountSlider": {
-            "level": 1,
-            "label": "Blur Amount",
-            "min_value": "0",
-            "max_value": "100",
-            "default": "5",
-            "step": 1,
-            "help": "Blur amount.",
+            "help": (
+                "Shifts the crop window vertically.\n"
+                "Negative values move it up\n"
+                "Positive values move it down.\n"
+                "Use a more negative value if the forehead or hair is\n"
+                "clipped at the top. Use a less negative value if there\n"
+                "is too much empty space above the head.\n"
+                "💡 Recommended leave this at defaults"
+            ),
         },
         "FaceEditorEnableToggle": {
             "level": 1,
-            "label": "Enable Face Pose/Expression Editor",
+            "label": "Enable Face Editor",
             "default": False,
             "help": "Enable Face Pose/Expression Editor.",
             "exec_function": control_actions.handle_face_editor_enable_toggle_change,
@@ -62,17 +74,21 @@ FACE_EDITOR_LAYOUT_DATA: Any = {  # noqa: F811
         },
 
         # ---------------- PROFILES ----------------
-        "__sep_profiles__": {"level": 1, "type": "separator", "label": "PROFILES", "help": "", "parentToggle": "FaceEditorEnableToggle", "requiredToggleValue": True},
+        "__sep_profiles__": {"level": 1, "type": "separator", "label": "EXPRESSION PROFILES", "help": "", "parentToggle": "FaceEditorEnableToggle", "requiredToggleValue": True},
         "FaceEditorProfileSelection": {
             "level": 2,
-            "label": "Profile",
+            "label": "Expression Profile",
             "options": lambda _dfm: face_editor_profile_actions.get_profile_names(),
             "default": "none",
             "parentToggle": "FaceEditorEnableToggle",
             "requiredToggleValue": True,
             "exec_function": face_editor_profile_actions.on_profile_changed,
             "enable_refresh_frame": False,
-            "help": "Select a saved profile to load, or 'none' for defaults.",
+            "help": (
+                "Select a saved profile to load, or 'none' for defaults.\n"
+                "ℹ   Here you can save profiles with different expressions to easily apply them back\n"
+                "    or utilize them with the 'Profile Rotator' extension in batch jobs."
+            ),
             "below_row_buttons": [
                 {
                     "label": "Save",
@@ -145,7 +161,7 @@ FACE_EDITOR_LAYOUT_DATA: Any = {  # noqa: F811
         "__sep_head_position__": {"level": 1, "type": "separator", "label": "HEAD POSITION 👤", "help": "", "parentToggle": "FaceEditorEnableToggle", "requiredToggleValue": True},
         "XAxisMovementDecimalSlider": {
             "level": 2,
-            "label": "X-Axis Movement",
+            "label": "Horizontal Movement",
             "min_value": "-0.19",
             "max_value": "0.19",
             "default": "0.00",
@@ -157,7 +173,7 @@ FACE_EDITOR_LAYOUT_DATA: Any = {  # noqa: F811
         },
         "YAxisMovementDecimalSlider": {
             "level": 2,
-            "label": "Y-Axis Movement",
+            "label": "Vertical Movement",
             "min_value": "-0.19",
             "max_value": "0.19",
             "default": "0.00",
@@ -169,7 +185,7 @@ FACE_EDITOR_LAYOUT_DATA: Any = {  # noqa: F811
         },
         "ZAxisMovementDecimalSlider": {
             "level": 2,
-            "label": "Z-Axis Movement",
+            "label": "Depth Movement",
             "min_value": "-0.90",
             "max_value": "1.20",
             "default": "1.00",
@@ -204,11 +220,11 @@ FACE_EDITOR_LAYOUT_DATA: Any = {  # noqa: F811
             "decimals": 2,
             "parentToggle": "FaceEditorEnableToggle",
             "requiredToggleValue": True,
-            "help": "Makes one eye close leaving the other normal. Mostly, the left eye.",
+            "help": "Makes one eye close leaving the other normal. Mostly, the left eye (right eye from subject) is used.",
         },
         "EyeGazeHorizontalDecimalSlider": {
             "level": 2,
-            "label": "EyeGaze Horizontal ⮂",
+            "label": "Eye Gaze Horizontal ⮂",
             "min_value": "-30.00",
             "max_value": "30.00",
             "default": "0.00",
@@ -216,11 +232,11 @@ FACE_EDITOR_LAYOUT_DATA: Any = {  # noqa: F811
             "decimals": 2,
             "parentToggle": "FaceEditorEnableToggle",
             "requiredToggleValue": True,
-            "help": "Changes the horizontal eyegaze direction.",
+            "help": "Changes the horizontal eye gaze direction.",
         },
         "EyeGazeVerticalDecimalSlider": {
             "level": 2,
-            "label": "EyeGaze Vertical ⮃",
+            "label": "Eye Gaze Vertical ⮃",
             "min_value": "-63.00",
             "max_value": "63.00",
             "default": "0.00",
@@ -228,7 +244,7 @@ FACE_EDITOR_LAYOUT_DATA: Any = {  # noqa: F811
             "decimals": 2,
             "parentToggle": "FaceEditorEnableToggle",
             "requiredToggleValue": True,
-            "help": "Changes the vertical eyegaze direction. May move the eyes up instead of the gaze.",
+            "help": "Changes the vertical eye gaze direction. May move the eyes up instead of the gaze.",
         },
         "EyeBrowsDirectionDecimalSlider": {
             "level": 2,
@@ -315,222 +331,6 @@ FACE_EDITOR_LAYOUT_DATA: Any = {  # noqa: F811
             "parentToggle": "FaceEditorEnableToggle",
             "requiredToggleValue": True,
             "help": "Pursing the mouth.",
-        },
-
-        # ---------------- MAKEUP - FACE ----------------
-        "__sep_makeup_face__": {"level": 1, "type": "separator", "label": "MAKEUP - FACE", "help": "", "parentToggle": "FaceEditorEnableToggle", "requiredToggleValue": True},
-        "FaceMakeupEnableToggle": {
-            "level": 1,
-            "label": "Face Makeup",
-            "default": False,
-            "help": "Enable face makeup. Except for hair, eyebrows, eyes and lips.",
-        },
-        "FaceMakeupRedSlider": {
-            "level": 2,
-            "label": "Red",
-            "min_value": "0",
-            "max_value": "255",
-            "default": "0",
-            "step": 1,
-            "parentToggle": "FaceMakeupEnableToggle",
-            "requiredToggleValue": True,
-            "help": "Red color adjustments.",
-        },
-        "FaceMakeupGreenSlider": {
-            "level": 2,
-            "label": "Green",
-            "min_value": "0",
-            "max_value": "255",
-            "default": "0",
-            "step": 3,
-            "parentToggle": "FaceMakeupEnableToggle",
-            "requiredToggleValue": True,
-            "help": "Green color adjustments.",
-        },
-        "FaceMakeupBlueSlider": {
-            "level": 2,
-            "label": "Blue",
-            "min_value": "0",
-            "max_value": "255",
-            "default": "0",
-            "step": 1,
-            "parentToggle": "FaceMakeupEnableToggle",
-            "requiredToggleValue": True,
-            "help": "Blue color adjustments.",
-        },
-        "FaceMakeupBlendAmountDecimalSlider": {
-            "level": 2,
-            "label": "Blend Amount",
-            "min_value": "0.01",
-            "max_value": "1.00",
-            "default": "0.05",
-            "decimals": 2,
-            "step": 0.01,
-            "parentToggle": "FaceMakeupEnableToggle",
-            "requiredToggleValue": True,
-            "help": "Blend the value: 0.00 represents the original color, 1.00 represents the full target color.",
-        },
-
-        # ---------------- MAKEUP - HAIR ----------------
-        "__sep_makeup_hair__": {"level": 1, "type": "separator", "label": "MAKEUP - HAIR", "help": "", "parentToggle": "FaceEditorEnableToggle", "requiredToggleValue": True},
-        "HairMakeupEnableToggle": {
-            "level": 1,
-            "label": "Hair Makeup",
-            "default": False,
-            "help": "Enable hair makeup.",
-        },
-        "HairMakeupRedSlider": {
-            "level": 2,
-            "label": "Red",
-            "min_value": "0",
-            "max_value": "255",
-            "default": "0",
-            "step": 1,
-            "parentToggle": "HairMakeupEnableToggle",
-            "requiredToggleValue": True,
-            "help": "Red color adjustments.",
-        },
-        "HairMakeupGreenSlider": {
-            "level": 2,
-            "label": "Green",
-            "min_value": "0",
-            "max_value": "255",
-            "default": "0",
-            "step": 3,
-            "parentToggle": "HairMakeupEnableToggle",
-            "requiredToggleValue": True,
-            "help": "Green color adjustments.",
-        },
-        "HairMakeupBlueSlider": {
-            "level": 2,
-            "label": "Blue",
-            "min_value": "0",
-            "max_value": "255",
-            "default": "0",
-            "step": 1,
-            "parentToggle": "HairMakeupEnableToggle",
-            "requiredToggleValue": True,
-            "help": "Blue color adjustments.",
-        },
-        "HairMakeupBlendAmountDecimalSlider": {
-            "level": 2,
-            "label": "Blend Amount",
-            "min_value": "0.01",
-            "max_value": "1.00",
-            "default": "0.05",
-            "decimals": 2,
-            "step": 0.01,
-            "parentToggle": "HairMakeupEnableToggle",
-            "requiredToggleValue": True,
-            "help": "Blend the value: 0.00 represents the original color, 1.00 represents the full target color.",
-        },
-
-        # ---------------- MAKEUP - EYEBROWS ----------------
-        "__sep_makeup_brows__": {"level": 1, "type": "separator", "label": "MAKEUP - EYEBROWS", "help": "", "parentToggle": "FaceEditorEnableToggle", "requiredToggleValue": True},
-        "EyeBrowsMakeupEnableToggle": {
-            "level": 1,
-            "label": "EyeBrows Makeup",
-            "default": False,
-            "help": "Enable eyebrows makeup.",
-        },
-        "EyeBrowsMakeupRedSlider": {
-            "level": 2,
-            "label": "Red",
-            "min_value": "0",
-            "max_value": "255",
-            "default": "0",
-            "step": 1,
-            "parentToggle": "EyeBrowsMakeupEnableToggle",
-            "requiredToggleValue": True,
-            "help": "Red color adjustments.",
-        },
-        "EyeBrowsMakeupGreenSlider": {
-            "level": 2,
-            "label": "Green",
-            "min_value": "0",
-            "max_value": "255",
-            "default": "0",
-            "step": 3,
-            "parentToggle": "EyeBrowsMakeupEnableToggle",
-            "requiredToggleValue": True,
-            "help": "Green color adjustments.",
-        },
-        "EyeBrowsMakeupBlueSlider": {
-            "level": 2,
-            "label": "Blue",
-            "min_value": "0",
-            "max_value": "255",
-            "default": "0",
-            "step": 1,
-            "parentToggle": "EyeBrowsMakeupEnableToggle",
-            "requiredToggleValue": True,
-            "help": "Blue color adjustments.",
-        },
-        "EyeBrowsMakeupBlendAmountDecimalSlider": {
-            "level": 2,
-            "label": "Blend Amount",
-            "min_value": "0.01",
-            "max_value": "1.00",
-            "default": "0.05",
-            "decimals": 2,
-            "step": 0.01,
-            "parentToggle": "EyeBrowsMakeupEnableToggle",
-            "requiredToggleValue": True,
-            "help": "Blend the value: 0.00 represents the original color, 1.00 represents the full target color.",
-        },
-
-        # ---------------- MAKEUP - LIPS ----------------
-        "__sep_makeup_lips__": {"level": 1, "type": "separator", "label": "MAKEUP - LIPS", "help": "", "parentToggle": "FaceEditorEnableToggle", "requiredToggleValue": True},
-        "LipsMakeupEnableToggle": {
-            "level": 1,
-            "label": "Lips Makeup",
-            "default": False,
-            "help": "Enable lips makeup.",
-        },
-        "LipsMakeupRedSlider": {
-            "level": 2,
-            "label": "Red",
-            "min_value": "0",
-            "max_value": "255",
-            "default": "0",
-            "step": 1,
-            "parentToggle": "LipsMakeupEnableToggle",
-            "requiredToggleValue": True,
-            "help": "Red color adjustments.",
-        },
-        "LipsMakeupGreenSlider": {
-            "level": 2,
-            "label": "Green",
-            "min_value": "0",
-            "max_value": "255",
-            "default": "0",
-            "step": 3,
-            "parentToggle": "LipsMakeupEnableToggle",
-            "requiredToggleValue": True,
-            "help": "Green color adjustments.",
-        },
-        "LipsMakeupBlueSlider": {
-            "level": 2,
-            "label": "Blue",
-            "min_value": "0",
-            "max_value": "255",
-            "default": "0",
-            "step": 1,
-            "parentToggle": "LipsMakeupEnableToggle",
-            "requiredToggleValue": True,
-            "help": "Blue color adjustments.",
-        },
-        "LipsMakeupBlendAmountDecimalSlider": {
-            "level": 2,
-            "label": "Blend Amount",
-            "min_value": "0.01",
-            "max_value": "1.00",
-            "default": "0.05",
-            "decimals": 2,
-            "step": 0.01,
-            "parentToggle": "LipsMakeupEnableToggle",
-            "requiredToggleValue": True,
-            "help": "Blend the value: 0.0 represents the original color, 1.0 represents the full target color.",
         },
 
         # ---------------- FACE SHAPING ----------------

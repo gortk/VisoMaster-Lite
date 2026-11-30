@@ -1,3 +1,8 @@
+### 1.0.20
+
+- UI changes for "Face Editor" and "Restorers" tabs. Removed redundant or useless options. Renamed options the best I could to make sense out of them.
+  Added and modified tooltips for all options in an effort to make the app more user friendly.
+
 ### 1.0.19
 
 - UI changes for "Face Swap" tab. Removed redundant or useless options. Renamed options the best I could to make sense out of them.

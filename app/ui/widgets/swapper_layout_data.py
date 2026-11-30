@@ -286,7 +286,7 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "help": (
                 "Adjusts the sharpness of the original face before\n"
                 "swapping. This can sometimes improve the result.\n"
-                "⚠ May interfere with the 'Auto Restorer' inside Restorers tab."
+                "⚠ May interfere with the 'Auto Blend Softening' inside Restorers tab."
             ),
         },
     },

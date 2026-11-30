@@ -13,7 +13,7 @@ COMMON_LAYOUT_DATA: Any = {
         },
         "FaceRestorerTypeSelection": {
             "level": 2,
-            "label": "Restorer Type  (💬)",
+            "label": "Restorer Type 💬",
             "options": [
                 "GFPGAN-v1.4",
                 "GFPGAN-1024",
@@ -38,7 +38,8 @@ COMMON_LAYOUT_DATA: Any = {
                 "• GPEN-1024 — High-resolution faces (~3–4 GB)\n"
                 "• VQFR-v2 — Heavily degraded faces (~3–4 GB)\n"
                 "• GPEN-2048 — Maximum GPEN detail (~5–6 GB)\n"
-                "• OSDFace — High-quality one-step diffusion restoration (~4–6 GB FP16)"
+                "• OSDFace — High-quality one-step diffusion restoration (~4–6 GB FP16)\n\n"
+                "💡 Recommended models for general use: GFPGAN-v1.4, GFPGAN-1024, RestoreFormer++"
             ),
             "default": "GFPGAN-v1.4",
             "parentToggle": "FaceRestorerEnableToggle",
@@ -53,7 +54,12 @@ COMMON_LAYOUT_DATA: Any = {
             "default": "Original",
             "parentToggle": "FaceRestorerEnableToggle",
             "requiredToggleValue": True,
-            "help": "Select the alignment method for restoring the face to its original or blended position.",
+            "help": (
+                "Selects how the restored face is aligned with the\n"
+                "original image. Available methods are Original,\n"
+                "Blend, and Reference.\n"
+                "💡 Recommended set to 'Original' for donor identity preservation."
+            ),
         },
         "FaceFidelityWeightDecimalSlider": {
             "level": 2,
@@ -65,6 +71,8 @@ COMMON_LAYOUT_DATA: Any = {
             "step": 0.1,
             "parentToggle": "FaceRestorerEnableToggle",
             "requiredToggleValue": True,
+            "parentSelection": "FaceRestorerTypeSelection",
+            "requiredSelectionValue": ["CodeFormer", "VQFR-v2"],
             "help": "Adjust the fidelity weight to control how closely the restoration preserves the original face details (For CodeFormer and VQFR-v2 only).",
         },
         "OSDFaceTimestepSlider": {
@@ -103,15 +111,22 @@ COMMON_LAYOUT_DATA: Any = {
             "step": 1,
             "parentToggle": "FaceRestorerEnableToggle",
             "requiredToggleValue": True,
-            "help": "Control the blend ratio between the restored face and the swapped face.",
+            "help": (
+                "Control the blend ratio between the restored face and the swapped face.\n"
+                "💡 Recommended leave at 100"
+            ),
         },
         "FaceRestorerAutoEnableToggle": {
             "level": 2,
-            "label": "Auto Restore",
+            "label": "Auto Blend Softening",
             "default": False,
             "parentToggle": "FaceRestorerEnableToggle",
             "requiredToggleValue": True,
-            "help": "Auto Adjust Restorer Blend Amount",
+            "help": (
+                "Automatically blurs the donor face to match the rest of the target image resolution.\n"
+                "💡 This option is a per-swap use case.\n"
+                "   It blurs the image out to match the target image's resolution."
+            ),
         },
         "FaceRestorerAutoSharpAdjustSlider": {
             "level": 3,
@@ -122,14 +137,22 @@ COMMON_LAYOUT_DATA: Any = {
             "step": 1,
             "parentToggle": "FaceRestorerEnableToggle & FaceRestorerAutoEnableToggle",
             "requiredToggleValue": True,
-            "help": "Adjust sharp calc. mostly needed for over 0, which makes the swap sharper. depends on swap model, restorer model, resolution, face size,...",
+            "help": (
+                "Adjust the sharpness of the donor face.\n"
+                "💡 This option lets you manually adjust the blur/sharpness of the donor face.\n"
+                "   It doesn't do magic, it works with the current embedding/face resolution\n"
+                "   meaning you cannot make your donor face sharper than it originally was.\n"
+                "ℹ   the 'Sharpness Mask' option is not visible but its active"
+            ),
         },
+        #Sharpness Mask hidden but still working in the shadows.
         "FaceRestorerAutoMaskEnableToggle": {
             "level": 3,
             "label": "Sharpness Mask",
-            "default": False,
+            "default": True,
             "parentToggle": "FaceRestorerEnableToggle & FaceRestorerAutoEnableToggle",
             "requiredToggleValue": True,
+            "hidden": True,
             "help": "Auto Adjust Restorer Blend Amount with sharpness Map",
         },
         "FaceRestorerAutoSharpMaskAdjustDecimalSlider": {
@@ -139,6 +162,7 @@ COMMON_LAYOUT_DATA: Any = {
             "max_value": "1.00",
             "default": "1.00",
             "decimals": 2,
+            "hidden": True,
             "step": 0.05,
             "parentToggle": "FaceRestorerEnableToggle & FaceRestorerAutoEnableToggle & FaceRestorerAutoMaskEnableToggle",
             "requiredToggleValue": True,
@@ -148,21 +172,27 @@ COMMON_LAYOUT_DATA: Any = {
             "level": 1,
             "label": "Enable Face Restorer 2",
             "default": False,
-            "help": "A second restorer pass can significantly improve sharpness and details but will double the VRAM cost",
+            "help": (
+                "Second restorer pass. Combining two restorers can give nice results but uses a lot of VRAM.\n"
+                "💡 You can stack SAME restorers for no extra VRAM cost at all and get better results!"
+            ),
             "exec_function": control_actions.handle_restorer_state_change,
             "exec_function_args": ["FaceRestorerEnable2Toggle"],
         },
         "FaceRestorerEnable2EndToggle": {
             "level": 2,
             "label": "Apply at End",
-            "default": False,
+            "default": True,
             "parentToggle": "FaceRestorerEnable2Toggle",
             "requiredToggleValue": True,
-            "help": "Apply the second restorer at end of pipeline (after Face Editor to compensate the sharpness loss, before final-blur and jpeg/mpeg-Compression. When disabled, apply directly after first restorer like originaly.",
+            "help": (
+                "Applies the face restoration at the end of the processing pipeline.\n"
+                "💡 Recommended ON"
+            ),
         },
         "FaceRestorerType2Selection": {
             "level": 2,
-            "label": "Restorer Type",
+            "label": "Restorer Type 💬",
             "options": [
                 "GFPGAN-v1.4",
                 "GFPGAN-1024",
@@ -178,7 +208,11 @@ COMMON_LAYOUT_DATA: Any = {
             "default": "GFPGAN-v1.4",
             "parentToggle": "FaceRestorerEnable2Toggle",
             "requiredToggleValue": True,
-            "help": "Select the model type for second pass face restoration.",
+            "help": (
+                "Select the model type for second pass face restoration.\n"
+                "💡 If you are not stacking the same restorer twice, you probably\n"
+                "   want to select 'GFPGAN-1024' here to get better resolution swaps."
+            ),
             "exec_function": control_actions.handle_model_selection_change,
             "exec_function_args": ["FaceRestorerType2Selection"],
         },
@@ -189,7 +223,12 @@ COMMON_LAYOUT_DATA: Any = {
             "default": "Original",
             "parentToggle": "FaceRestorerEnable2Toggle",
             "requiredToggleValue": True,
-            "help": "Select the alignment method for restoring the face to its original or blended position.",
+            "help": (
+                "Selects how the restored face is aligned with the\n"
+                "original image. Available methods are Original,\n"
+                "Blend, and Reference.\n"
+                "💡 Recommended set to 'Original' for donor identity preservation."
+            ),
         },
         "FaceFidelityWeight2DecimalSlider": {
             "level": 2,
@@ -201,6 +240,8 @@ COMMON_LAYOUT_DATA: Any = {
             "step": 0.1,
             "parentToggle": "FaceRestorerEnable2Toggle",
             "requiredToggleValue": True,
+            "parentSelection": "FaceRestorerType2Selection",
+            "requiredSelectionValue": ["CodeFormer", "VQFR-v2"],
             "help": "Adjust the fidelity weight to control how closely the restoration preserves the original face details.",
         },
         "OSDFaceTimestep2Slider": {
@@ -239,31 +280,46 @@ COMMON_LAYOUT_DATA: Any = {
             "step": 1,
             "parentToggle": "FaceRestorerEnable2Toggle",
             "requiredToggleValue": True,
-            "help": "Control the blend ratio between the restored face and the swapped face.",
+            "help": (
+                "Control the blend ratio between the restored face and the swapped face.\n"
+                "💡 Recommended leave at 100"
+            ),
         },
         "FaceRestorerAutoEnable2Toggle": {
             "level": 2,
-            "label": "Auto Restore2",
+            "label": "Auto Blend Softening 2",
             "default": False,
             "parentToggle": "FaceRestorerEnable2Toggle",
             "requiredToggleValue": True,
-            "help": "Auto Adjust Restorer2 Blend Amount",
+            "help": (
+                "Automatically blurs the donor face to match the rest of the target image resolution.\n"
+                "💡 This option is a per-swap use case.\n"
+                "   It blurs the image out to match the target image's resolution."
+            ),
         },
         "FaceRestorerAutoSharpAdjust2Slider": {
             "level": 3,
-            "label": "adjust sharpness",
+            "label": "Adjust Sharpness",
             "min_value": "-60",
             "max_value": "60",
             "default": "0",
             "step": 1,
             "parentToggle": "FaceRestorerEnable2Toggle & FaceRestorerAutoEnable2Toggle",
             "requiredToggleValue": True,
-            "help": "Adjust sharp calc. mostly needed for over 0, which makes the swap sharper. depends on swap model, restorer model, resolution, face size,...",
+            "help": (
+                "Adjust the sharpness of the donor face for restorer 2.\n"
+                "💡 This option lets you manually adjust the blur/sharpness of the donor face.\n"
+                "   It doesn't do magic, it works with the current embedding/face resolution\n"
+                "   meaning you cannot make your donor face sharper than it originally was.\n"
+                "ℹ   the 'Sharpness Mask' option is not visible but its active"
+            ),
         },
+        #Sharpness Mask 2 is hidden but still working in the shadows.
         "FaceRestorerAutoMask2EnableToggle": {
             "level": 3,
             "label": "Sharpness Mask",
-            "default": False,
+            "default": True,
+            "hidden": True,
             "parentToggle": "FaceRestorerEnable2Toggle & FaceRestorerAutoEnable2Toggle",
             "requiredToggleValue": True,
             "help": "Auto Adjust Restorer Blend Amount with sharpness Map",
@@ -276,54 +332,77 @@ COMMON_LAYOUT_DATA: Any = {
             "default": "1.00",
             "decimals": 2,
             "step": 0.05,
+            "hidden": True,
             "parentToggle": "FaceRestorerEnable2Toggle & FaceRestorerAutoEnable2Toggle & FaceRestorerAutoMask2EnableToggle",
             "requiredToggleValue": True,
             "help": "Adjust Min/Max Blend value change from base auto Blend value",
         },
     },
-    "Face expressions": {
+    "Expression Restorer": {
         "FaceExpressionBeforeTypeSelection": {
             "level": 1,
             "label": "Pipeline Position",
             "options": ["Beginning", "After First Restorer", "After Second Restorer"],
-            "default": "Beginning",
-            "help": "Select the Face Expression Restorer Editor position in the pipeline.",
+            "default": "After Second Restorer",
+            "help": (
+                "Select the Face Expression Restorer Editor position in the pipeline.\n"
+                "💡 Recommended 'After Second Restorer'."
+            ),
         },
         "FaceExpressionEnableBothToggle": {
             "level": 1,
             "label": "Enable Face Expression Restorer",
             "default": False,
-            "help": "Enabled the use of the LivePortrait face expression model to restore facial expressions after swapping.",
+            "help": (
+                "Enable the LivePortrait face expression model after swapping.\n"
+                "⚠ This is one of the most intensive VRAM options you can activate.\n"
+                "💡 It is also one of the most important ones."
+            ),
             "exec_function": control_actions.handle_face_expression_toggle_change,
             "exec_function_args": ["FaceExpressionEnableBothToggle"],
         },
         "FaceExpressionModeSelection": {
             "level": 2,
-            "label": "Mode",
+            "label": "Mode 💬",
             "options": ["Simple", "Advanced", "Recast"],
             "default": "Simple",
             "parentToggle": "FaceExpressionEnableBothToggle",
             "requiredToggleValue": True,
-            "help": "Choose 'Advanced' for fine-tuning and retargeting options. "
-            "'Recast' uses the PerformRecast model for expression-only transfer.",
+            "help": (
+                "Simple = Basic, light, easy on VRAM.\n"
+                "Advanced = A lot more options and better restoring. Medium VRAM consumption.\n"
+                "Recast = Much better quality overall but VRAM hungry.\n"
+                "💡 Recommended 'Recast' if you can afford it. Advanced is the direct fallback."
+            ),
             "exec_function": control_actions.handle_face_expression_mode_change,
             "exec_function_args": ["FaceExpressionModeSelection"],
         },
         "FaceExpressionCropScaleBothDecimalSlider": {
             "level": 2,
-            "label": "Head Crop Size  (💬)",
+            "label": "Head Crop Size",
             "min_value": "1.5",
             "max_value": "3.0",
-            "default": "2.3",
+            "default": "1.5", #was 2.3
             "step": 0.1,
             "decimals": 1,
             "parentToggle": "FaceExpressionEnableBothToggle",
             "requiredToggleValue": True,
-            "help": "How much of the frame around the head is included in the crop used by the expression and pose models. Higher = more context (hair, shoulders, background); lower = larger face in the model input. Increase if the top of the head or chin is being cut off, or if the head is heavily turned. Decrease if motion looks weak or the output looks soft. Recast works best around 1.5.",
+            "help": (
+                "Controls how much of the frame around the head is\n"
+                "included in the crop supplied to the expression and\n"
+                "pose models.\n"
+                "Higher values include more context, such as hair,\n"
+                "shoulders, and background. Lower values make the face\n"
+                "larger in the model input.\n"
+                "Increase it if the top of the head or chin is clipped,\n"
+                "or if the head is heavily turned. Decrease it if motion\n"
+                "looks weak or the output looks soft.\n"
+                "💡 For Recast, a value around 1.5 is recommended."
+            ),
         },
         "FaceExpressionVYRatioBothDecimalSlider": {
             "level": 2,
-            "label": "Vertical Framing  (💬)",
+            "label": "Vertical Framing",
             "min_value": "-0.125",
             "max_value": "-0.100",
             "default": "-0.125",
@@ -331,34 +410,47 @@ COMMON_LAYOUT_DATA: Any = {
             "decimals": 3,
             "parentToggle": "FaceExpressionEnableBothToggle",
             "requiredToggleValue": True,
-            "help": "Shifts the crop window up or down. Negative moves it up, positive moves it down. Make it more negative if the forehead or hair clips at the top; make it less negative if too much empty space sits above the head.",
+            "help": (
+                "Shifts the crop window vertically. More negative "
+                "values move it up; less negative values move it down.\n"
+                "Use a more negative value if the forehead or hair is "
+                "clipped at the top. Use a less negative value if there "
+                "is too much empty space above the head."
+                "💡 Recommended default -0.125"
+            ),
         },
         # --- RECAST MODE WIDGETS (PerformRecast model) ---
         "RecastModeSelection": {
             "level": 2,
-            "label": "Recast Mode",
+            "label": "Recast Mode 💬",
             "options": ["Enhancement", "Replacement", "Advanced"],
             "default": "Enhancement",
             "parentToggle": "FaceExpressionEnableBothToggle",
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Recast",
-            "help": "Enhancement overlays the driving expression onto the swapped face. "
-            "Replacement prioritizes the driving expression while preserving the swapped "
-            "face's identity cues. Advanced unlocks granular control over individual "
-            "facial regions using independent percentage multipliers.",
+            "help": (
+                "Enhancement overlays the expression onto the donor face.\n"
+                "Replacement gives greater priority to the expression while retaining the donor face's identity.\n"
+                "Advanced provides independent percentage controls for individual facial regions.\n"
+                "💡 Recommended 'Advanced'"
+            ),
         },
         "RecastAnimationRegionSelection": {
             "level": 2,
-            "label": "Animation Region",
+            "label": "Expression Region",
             "options": ["all", "eyes", "lips"],
             "default": "all",
             "parentToggle": "FaceExpressionEnableBothToggle",
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Recast",
-            "help": "Restricts expression transfer to a specific facial region (Eyes or Lips/Jaw). "
-            "The unselected regions retain the swapped face's original baseline expression. ",
+            "help": (
+                "All: Transfers the expression to the entire face.\n"
+                "Eyes: Transfers the expression to the eye region only.\n"
+                "Lips: Transfers the expression to the mouth and jaw only.\n"
+                "Unselected regions retain the donor face's original baseline expression."
+            ),
         },
         "RecastExpressionFactorDecimalSlider": {
             "level": 3,
@@ -372,9 +464,12 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Recast",
-            "help": "Globally scales the intensity of the transferred expression. 0.0 retains the "
-            "original expression, 1.0 applies the exact driving expression, and values >1.0 "
-            "exaggerate the overall movement.",
+            "help": (
+                "Controls the overall intensity of the transferred expression.\n"
+                "0.0: Retains the donor face's original expression.\n"
+                "1.0: Applies the expression at its original intensity.\n"
+                "Values above 1.0: Exaggerate the transferred facial movements."
+            ),
         },
         "RecastRelativeStructuralBlendDecimalSlider": {
             "level": 3,
@@ -388,13 +483,16 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "parentSelection": ["FaceExpressionModeSelection", "RecastModeSelection"],
             "requiredSelectionValue": ["Recast", "Advanced"],
-            "help": "Advanced Mode Only: Independent multiplier for the rigid structural points (forehead, nose). "
-            "0.0 completely freezes the core face shape to preserve identity, while still allowing "
-            "the other regional sliders (Lips, Eyes) to move freely.",
+            "help": (
+                "Controls how much rigid structural points, such as the\n"
+                "forehead and nose, follow the driving expression.\n\n"
+                "0.00: Keeps the core facial structure fixed to better preserve identity,\n"
+                "while allowing the Eyes and Lips controls to move independently."
+            ),
         },
         "RecastEyeDrivingWeightDecimalSlider": {
             "level": 3,
-            "label": "Eye Driving Weight",
+            "label": "Eye Expression",
             "min_value": "0.0",
             "max_value": "2.0",
             "default": "1.0",
@@ -404,13 +502,20 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "parentSelection": ["FaceExpressionModeSelection", "RecastModeSelection"],
             "requiredSelectionValue": ["Recast", "Advanced"],
-            "help": "Advanced Mode Only: Independent multiplier for eye movement (blinks/squints/width). "
-            "0.0 freezes the eyes to the target's original state; 1.0 applies the exact driving motion; "
-            ">1.0 exaggerates it. This value is scaled by the global Expression Strength.",
+            "help": (
+                "Controls the intensity of transferred eye movements.\n"
+                "0.0: Keeps the eyes in the target's original state.\n"
+                "1.0: Applies the driving eye movements at their original intensity.\n"
+                "Above 1.0: Exaggerates eye movements. This value is also scaled by\n"
+                "the global Expression Strength setting.\n"
+                "⚠ >0.50 can change the donor face's eyes in the process.\n"
+                "💡 Recommended testing per swap, most useful for videos.\n"
+                "   Start with small numbers first and treat 1.0 as the top."
+            ),
         },
         "RecastBrowsDrivingWeightDecimalSlider": {
             "level": 3,
-            "label": "Brows Driving Weight",
+            "label": "Eyebrows Expression",
             "min_value": "0.0",
             "max_value": "2.0",
             "default": "1.0",
@@ -420,13 +525,17 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "parentSelection": ["FaceExpressionModeSelection", "RecastModeSelection"],
             "requiredSelectionValue": ["Recast", "Advanced"],
-            "help": "Advanced Mode Only: Independent multiplier for eyebrow movement. "
-            "0.0 freezes the brows; 1.0 applies the driving motion. "
-            "This value is scaled by the global Expression Strength.",
+            "help": (
+                "Controls the intensity of transferred eyebrow movements.\n"
+                "0.0: Keeps the eyebrows in the target's original position.\n"
+                "1.0: Applies the driving eyebrow movements at their original intensity.\n"
+                "Above 1.0: Exaggerates eyebrow movements. This value is also scaled by\n"
+                "the global Expression Strength setting."
+            ),
         },
         "RecastCheeksDrivingWeightDecimalSlider": {
             "level": 3,
-            "label": "Cheeks Driving Weight",
+            "label": "Cheeks",
             "min_value": "0.0",
             "max_value": "2.0",
             "default": "0.20",
@@ -436,13 +545,17 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "parentSelection": ["FaceExpressionModeSelection", "RecastModeSelection"],
             "requiredSelectionValue": ["Recast", "Advanced"],
-            "help": "Advanced Mode Only: Independent multiplier for cheek dynamics (puffing, smile folds). "
-            "0.0 freezes the cheeks; 1.0 applies the driving motion. "
-            "This value is scaled by the global Expression Strength.",
+            "help": (
+                "Controls the intensity of transferred cheek movements.\n"
+                "0.0: Keeps the cheeks in the target's original state.\n"
+                "1.0: Applies the driving cheek movements at their original intensity.\n"
+                "Above 1.0: Exaggerates cheek movements. This value is also scaled by\n"
+                "the global Expression Strength setting."
+            ),
         },
         "RecastLipDrivingWeightDecimalSlider": {
             "level": 3,
-            "label": "Lip Driving Weight",
+            "label": "Mouth",
             "min_value": "0.0",
             "max_value": "2.0",
             "default": "1.0",
@@ -452,13 +565,21 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "parentSelection": ["FaceExpressionModeSelection", "RecastModeSelection"],
             "requiredSelectionValue": ["Recast", "Advanced"],
-            "help": "Advanced Mode Only: Independent multiplier for lip movement, mouth opening, and smile width. "
-            "0.0 freezes the mouth; 1.0 forces the exact driving lip expression. "
-            "This value is scaled by the global Expression Strength.",
+            "help": (
+                "Controls the intensity of transferred mouth movements.\n"
+                "0.0: Keeps the mouth in the target's original state.\n"
+                "1.0: Applies the driving mouth movements at their original intensity.\n"
+                "Above 1.0: Exaggerates mouth movements. This value is also scaled by\n"
+                "the global Expression Strength setting.\n"
+                "⚠ This option can change the donor's mouth.\n"
+                "💡 Semi occluded mouths (microphone,eating, etc) benefit from this setting. Useful for videos\n"
+                "   but there is an identity tradeoff when using it. Helps with donor's closed mouth being pasted above\n"
+                "   the target's open mouth."
+            ),
         },
         "RecastJawDrivingWeightDecimalSlider": {
             "level": 3,
-            "label": "Jaw Driving Weight",
+            "label": "Jaw",
             "min_value": "0.0",
             "max_value": "2.0",
             "default": "0.15",
@@ -468,13 +589,17 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "parentSelection": ["FaceExpressionModeSelection", "RecastModeSelection"],
             "requiredSelectionValue": ["Recast", "Advanced"],
-            "help": "Advanced Mode Only: Independent multiplier for jaw movement (talking, chin drops). "
-            "0.0 freezes the jaw to preserve the target's face shape; 1.0 applies the exact driving jaw articulation. "
-            "This value is scaled by the global Expression Strength.",
+            "help": (
+                "Controls the intensity of transferred jaw movements.\n"
+                "0.0: Keeps the jaw fixed to preserve the target's original face shape.\n"
+                "1.0: Applies the driving jaw movements at their original intensity.\n"
+                "Above 1.0: Exaggerates jaw movements. This value is also scaled by\n"
+                "the global Expression Strength setting."
+            ),
         },
         "RecastPasteBackFeatherDecimalSlider": {
             "level": 2,
-            "label": "Paste-back Feather",
+            "label": "Crop Edge Softness",
             "min_value": "0.0",
             "max_value": "0.3",
             "default": "0.0",
@@ -484,22 +609,30 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Recast",
-            "help": "Feather the recast crop border so it blends into the surrounding "
-            "swapped face instead of showing a hard crop seam. 0.0 disables it.",
+            "help": (
+                "Softens the edge of the Recast crop when blending it back\n"
+                "into the donor face, helping hide hard border seams.\n"
+                "0.0: Disables edge feathering."
+            ),
         },
         "RecastGazeLockToggle": {
             "level": 2,
-            "label": "Camera Gaze Lock",
+            "label": "Eye Gaze Correction",
             "default": False,
             "parentToggle": "FaceExpressionEnableBothToggle",
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Recast",
-            "help": "Blend the driver's eye expression toward the swapped face's eyes, which typically look toward the camera. Reduces the horizon-gaze drift caused by Recast following driver eye tracking.",
+            "help": (
+                "Ideally, it moves the eyes direction towards you.\n"
+                "In reality, it doesn't work very well but helps reduce unwanted gaze drift.\n"
+                "ℹ  This is more like a workaround when batch-processing files. It fails a lot.\n"
+                "💡 Still it can be useful to do some corrections manually without using the Face Editor."
+            ),
         },
         "RecastGazeLockStrengthDecimalSlider": {
             "level": 3,
-            "label": "Gaze Lock Strength",
+            "label": "Eye Gaze Strength",
             "min_value": "0.00",
             "max_value": "1.00",
             "default": "0.75",
@@ -509,11 +642,16 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Recast",
-            "help": "1.00 fully replaces the driver's eye expression with the source's; 0.00 follows the driver exactly.",
+            "help": (
+                "Controls how strongly the driver's eye direction is blended\n"
+                "toward the donor face's original gaze.\n"
+                "0.00: Preserves the target's original eye direction.\n"
+                "1.00: Applies the strongest gaze correction."
+            ),
         },
         "RecastGazeHorizontalOffsetDecimalSlider": {
             "level": 3,
-            "label": "Gaze H-Offset",
+            "label": "Horizontal Gaze",
             "min_value": "-1.00",
             "max_value": "1.00",
             "default": "0.00",
@@ -523,11 +661,15 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Recast",
-            "help": "Manual left/right nudge applied to the locked eyes.",
+            "help": (
+                "Fine-tunes the eye direction horizontally.\n"
+                "Negative values shift the gaze left; positive values shift it right.\n"
+                "0.00: Applies no horizontal offset."
+            ),
         },
         "RecastGazeVerticalOffsetDecimalSlider": {
             "level": 3,
-            "label": "Gaze V-Offset",
+            "label": "Vertical Gaze",
             "min_value": "-1.00",
             "max_value": "1.00",
             "default": "0.00",
@@ -537,12 +679,16 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Recast",
-            "help": "Manual up/down nudge applied to the locked eyes.",
+            "help": (
+                "Fine-tunes the eye direction vertically.\n"
+                "Negative values shift the gaze down; positive values shift it up.\n"
+                "0.00: Applies no vertical offset."
+            ),
         },
         # --- SIMPLE MODE WIDGETS (RESTORING OLD FUNCTIONALITY) ---
         "FaceExpressionNeutralDecimalSlider": {
             "level": 2,
-            "label": "Neutral Factor",
+            "label": "Expression Strenght",
             "min_value": "0.00",
             "max_value": "1.00",
             "default": "0.30",
@@ -552,11 +698,15 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Simple",
-            "help": "Percentage of expression to add. Swapped Face already has some expression due to swap, adding complet expression is not recommended and slider should be lower than 1.0",
+            "help": (
+                "Controls how much of the expression is added to the donor face.\n"
+                "The donor face may already contain some expression, so applying the full\n"
+                "driving expression is not always recommended. Values below 1.00 are advised."
+            ),
         },
         "FaceExpressionFriendlyFactorDecimalSlider": {
             "level": 3,
-            "label": "Expression Factor",
+            "label": "Expression Strenght",
             "min_value": "0.0",
             "max_value": "3.0",
             "default": "1.0",
@@ -566,32 +716,42 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Simple",
-            "help": "Control the expression similarity between the driving face and the swapped face.",
+            "help": (
+                "Controls how strongly the donor face follows the target face's expression.\n"
+                "Lower values reduce expression transfer; higher values increase it."
+            ),
         },
         "FaceExpressionAnimationRegionSelection": {
             "level": 3,
-            "label": "Animation Region",
+            "label": "Expression Region",
             "options": ["all", "eyes", "lips"],
             "default": "all",
             "parentToggle": "FaceExpressionEnableBothToggle",
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Simple",
-            "help": "The facial region involved in the restoration process.",
+            "help": (
+                "All: Transfers the expression to the entire face.\n"
+                "Eyes: Transfers the expression to the eye region only.\n"
+                "Lips: Transfers the expression to the mouth and jaw only."
+            ),
         },
         "FaceExpressionNormalizeLipsEnableToggle": {
             "level": 3,
-            "label": "Normalize Lips",
+            "label": "Lip Correction",
             "default": True,
             "parentToggle": "FaceExpressionEnableBothToggle",
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Simple",
-            "help": "Normalize the lips during the facial restoration process.",
+            "help": (
+                "Corrects the lip region during expression transfer to help\n"
+                "maintain more consistent lip positioning and appearance."
+            ),
         },
         "FaceExpressionNormalizeLipsThresholdDecimalSlider": {
             "level": 4,
-            "label": "Normalize Lips Threshold",
+            "label": "Lip Correction Threshold",
             "min_value": "0.10",
             "max_value": "1.00",
             "default": "0.03",
@@ -601,7 +761,11 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Simple",
-            "help": "Threshold value for Normalize Lips.",
+            "help": (
+                "Sets the threshold used by the lip correction process.\n"
+                "The exact effect of higher and lower values depends on\n"
+                "how the threshold is applied."
+            ),
         },
         # --- ADVANCED MODE WIDGETS (CURRENT LAYOUT) ---
         "FaceExpressionMicroExpressionBoostDecimalSlider": {
@@ -616,11 +780,16 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Advanced",
-            "help": "Amplifies movements when using Relative Motion. Default is 1.00.",
+            "help": (
+                "Scales subtle facial movements when using Relative Motion.\n"
+                "1.00: Applies no additional boost.\n"
+                "Below 1.00: Reduces subtle movements.\n"
+                "Above 1.00: Amplifies subtle movements."
+            ),
         },
         "FaceExpressionEyesToggle": {
             "level": 3,
-            "label": "Restore The Eyes",
+            "label": "Eyes",
             "default": False,
             "parentToggle": "FaceExpressionEnableBothToggle",
             "requiredToggleValue": True,
@@ -630,7 +799,7 @@ COMMON_LAYOUT_DATA: Any = {
         },
         "FaceExpressionNeutral_EyesDecimalSlider": {
             "level": 4,
-            "label": "Neutral Eyes Factor",
+            "label": "Neutral Eyes Strenght",
             "min_value": "0.00",
             "max_value": "1.00",
             "default": "0.30",
@@ -640,11 +809,16 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Advanced",
-            "help": "Percentage of expression to add. Swapped Face already has some expression due to swap, adding complet expression is not recommended and slider should be lower than 1.0",
+            "help": (
+                "Controls how much of the eye expression is added.\n"
+                "The donor face may already contain some eye expression, so\n"
+                "applying the full expression is not always recommended.\n"
+                "Values below 1.00 are generally advised."
+            ),
         },
         "FaceExpressionEyeGazeAuthorityDecimalSlider": {
             "level": 4,
-            "label": "Eye Gaze Authority",
+            "label": "Eye Gaze",
             "min_value": "0.00",
             "max_value": "1.00",
             "default": "0.60",
@@ -654,17 +828,26 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Advanced",
-            "help": "How much of the driving face's horizontal pupil direction is applied to the swapped face. 0.60 preserves the eye-escape protection on donors whose sockets differ strongly. Higher values track the driver more tightly. Independent of the Neutral slider, which controls vertical gaze and eyelid motion.",
+            "help": (
+                "Controls how strongly the horizontal pupil direction is transferred.\n"
+                "0.00: Preserves the donor face's original horizontal gaze.\n"
+                "1.00: Fully follows the original face's horizontal gaze."
+            ),
         },
         "FaceExpressionCameraGazeToggle": {
             "level": 4,
-            "label": "Camera Gaze Lock",
+            "label": "Eye Gaze Correction",
             "default": False,
             "parentToggle": "FaceExpressionEnableBothToggle & FaceExpressionEyesToggle",
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Advanced",
-            "help": "Forces the eyes to look directly at the camera. Overrides original and driving gaze.",
+            "help": (
+                "Ideally, it moves the eyes direction towards you.\n"
+                "In reality, it doesn't work very well but helps reduce unwanted gaze drift.\n"
+                "ℹ  This is more like a workaround when batch-processing files. It fails a lot.\n"
+                "💡 Still it can be useful to do some corrections manually without using the Face Editor."
+            ),
         },
         "FaceExpressionCameraGazeStrengthDecimalSlider": {
             "level": 5,
@@ -678,7 +861,7 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Advanced",
-            "help": "Controls the strength of the camera gaze lock.",
+            "help": "Controls the strength of the 'Eye Gaze Correction'.",
         },
         "FaceExpressionCameraGazeVerticalOffsetDecimalSlider": {
             "level": 5,
@@ -696,31 +879,34 @@ COMMON_LAYOUT_DATA: Any = {
         },
         "FaceExpressionStableGazeEyesToggle": {
             "level": 4,
-            "label": "Relative Lids + Retargeted Gaze",
+            "label": "Eyelids",
             "default": False,
             "parentToggle": "FaceExpressionEnableBothToggle & FaceExpressionEyesToggle",
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Advanced",
-            "help": "Combines the eye motion from Relative Position with the gaze correction from Retargeting Eyes.\n\n- eyelid motion is biased toward Relative Position\n- gaze direction is biased toward Retargeting Eyes\n\nEnabling this mode also turns on Relative Position and Retargeting Eyes.",
-            "exec_function": control_actions.handle_face_expression_eye_blend_toggle,
-            "exec_function_args": ["FaceExpressionStableGazeEyesToggle"],
+            "help": (
+                "Copies the original eyelids position into the donor face.\n"
+            ),
         },
         "FaceExpressionRelativeEyesToggle": {
             "level": 4,
-            "label": "Relative Position",
+            "label": "Eyes Original Position",
             "default": False,
             "parentToggle": "FaceExpressionEnableBothToggle & FaceExpressionEyesToggle",
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Advanced",
-            "help": "Makes the animation relative to the initial pose of the source image. Can be better for a more natural look.",
+            "help": (
+                "Transfers eye movements relative to the original image's initial eye position.\n"
+                "Can produce more natural results by preserving the original eye positioning."
+            ),
             "exec_function": control_actions.handle_face_expression_eye_blend_toggle,
             "exec_function_args": ["FaceExpressionRelativeEyesToggle"],
         },
         "FaceExpressionFriendlyFactorEyesDecimalSlider": {
             "level": 4,
-            "label": "Eyes Expression Factor",
+            "label": "Eyes Expression Strength",
             "min_value": "0.0",
             "max_value": "3.0",
             "default": "1.0",
@@ -730,7 +916,7 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Advanced",
-            "help": "Control the expression similarity between the driving face and the swapped face of the eyes.",
+            "help": "Control the expression similarity between the original and the donor face eyes.",
         },
         "FaceExpressionRetargetingEyesBothEnableToggle": {
             "level": 4,
@@ -740,13 +926,16 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Advanced",
-            "help": "Adjusting or redirecting the gaze or movement of the eyes during the facial restoration process.",
+            "help": (
+                "Adjusts the transferred eye gaze and movement to better match the target face.\n"
+                "Allows the eyes to be redirected independently of their original source position."
+            ),
             "exec_function": control_actions.handle_face_expression_eye_blend_toggle,
             "exec_function_args": ["FaceExpressionRetargetingEyesBothEnableToggle"],
         },
         "FaceExpressionRetargetingEyesMultiplierBothDecimalSlider": {
             "level": 5,
-            "label": "Eyes Multiplier",
+            "label": "Retargeting Eyes Control",
             "min_value": "0.0",
             "max_value": "2.0",
             "default": "1.0",
@@ -756,21 +945,24 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Advanced",
-            "help": "Multiplier value for Retargeting Eyes.",
+            "help": "Control value for Retargeting Eyes.",
         },
         "FaceExpressionNormalizeEyesBothEnableToggle": {
             "level": 5,
-            "label": "Normalize Eyes",
+            "label": "Eye Gaze Stabilization",
             "default": True,
             "parentToggle": "FaceExpressionEnableBothToggle & FaceExpressionEyesToggle & FaceExpressionRetargetingEyesBothEnableToggle",
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Advanced",
-            "help": "Normalize the Eyes during the facial restoration process.",
+            "help": (
+                "Stabilizes the transferred eye movement during gaze retargeting.\n"
+                "Helps prevent unnatural or excessive changes in eye direction."
+            ),
         },
         "FaceExpressionNormalizeEyesThresholdBothDecimalSlider": {
             "level": 6,
-            "label": "Eyes Threshold",
+            "label": "Eye Openness Threshold",
             "min_value": "0.10",
             "max_value": "1.00",
             "default": "0.40",
@@ -780,11 +972,17 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Advanced",
-            "help": "Threshold for the eye open ratio, it will dictate at wich open/close ratio it uses the modified faceutil function.",
+            "help": (
+                "Sets the eye-open ratio threshold used by the modified FaceUtil function.\n"
+                "The FaceUtil function exists to stop specific artifacts when driving LivePortrait:\n\n"
+                "'Fisheye' bug on profiles — a turned face's hidden eye has unreliable 2D landmarks; without a safeguard the network renders it wide-open.\n"
+                "'Lazy eye' / asymmetric blink — one eye blinking alone; a safeguard forces symmetry when both eyes are closing.\n"
+                "Unnatural eye bulge — some values not anatomically possible; a safeguard caps it.\n"
+            ),
         },
         "FaceExpressionNormalizeEyesMaxBothDecimalSlider": {
             "level": 6,
-            "label": "Max Open Ratio",
+            "label": "Maximum Eye Openness",
             "min_value": "0.00",
             "max_value": "1.00",
             "default": "0.45",
@@ -794,11 +992,14 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Advanced",
-            "help": "Max eye open ratio that the target will have (<0.5 is best).",
+            "help": (
+                "Sets the maximum eye-opening ratio allowed for the target face.\n"
+                "Lower values produce less open eyes. Values below 0.50 are generally recommended."
+            ),
         },
         "FaceExpressionBrowsToggle": {
             "level": 3,
-            "label": "Restore Brows",
+            "label": "EyeBrows",
             "default": False,
             "parentToggle": "FaceExpressionEnableBothToggle",
             "requiredToggleValue": True,
@@ -808,7 +1009,7 @@ COMMON_LAYOUT_DATA: Any = {
         },
         "FaceExpressionNeutral_BrowsDecimalSlider": {
             "level": 4,
-            "label": "Neutral Brows Factor",
+            "label": "EyeBrow Expression Strength",
             "min_value": "0.00",
             "max_value": "1.00",
             "default": "0.30",
@@ -818,21 +1019,27 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Advanced",
-            "help": "Percentage of expression to add. Swapped Face already has some expression due to swap, adding complet expression is not recommended and slider should be lower than 1.0",
+            "help": (
+                "Controls how strongly eyebrow expressions are transferred to the donor face.\n"
+                "Lower values produce subtler expressions; higher values produce more pronounced expressions."
+            ),
         },
         "FaceExpressionRelativeBrowsToggle": {
             "level": 4,
-            "label": "Relative Position",
+            "label": "Relative EyeBrow Animation",
             "default": False,
             "parentToggle": "FaceExpressionEnableBothToggle & FaceExpressionBrowsToggle",
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Advanced",
-            "help": "Makes the animation relative to the initial pose of the source image. Reduces geometric distortions on face shape.",
+            "help": (
+                "Makes eyebrow movements relative to their initial position in the target image.\n"
+                "Helps maintain natural eyebrow movement and reduce unwanted facial distortions."
+            ),
         },
         "FaceExpressionFriendlyFactorBrowsDecimalSlider": {
             "level": 4,
-            "label": "Brows Expression Factor",
+            "label": "EyeBrow Movement Intensity",
             "min_value": "0.0",
             "max_value": "3.0",
             "default": "1.0",
@@ -842,21 +1049,26 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Advanced",
-            "help": "Control the expression intensity for eyebrows.",
+            "help": (
+                "Adjusts the intensity of eyebrow movements.\n"
+                "1.0: Normal movement intensity.\n"
+                "Below 1.0: Reduces eyebrow movement.\n"
+                "Above 1.0: Amplifies eyebrow movement."
+            ),
         },
         "FaceExpressionLipsToggle": {
             "level": 3,
-            "label": "Restore The Lips",
+            "label": "Mouth",
             "default": False,
             "parentToggle": "FaceExpressionEnableBothToggle",
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Advanced",
-            "help": "Activate the lips face expression restorer",
+            "help": "Activate the mouth face expression restorer",
         },
         "FaceExpressionNeutral_LipsDecimalSlider": {
             "level": 4,
-            "label": "Neutral Lips Factor",
+            "label": "Mouth Expression Strength",
             "min_value": "0.00",
             "max_value": "1.00",
             "default": "0.30",
@@ -866,21 +1078,28 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Advanced",
-            "help": "Percentage of expression to add. Swapped Face already has some expression due to swap, adding complet expression is not recommended and slider should be lower than 1.0",
+            "help": (
+                "Controls how strongly mouth expressions are transferred to the donor face.\n"
+                "Lower values produce subtler expressions; higher values produce more pronounced expressions.\n"
+                "The swapped face may already contain some expression, so values below 1.0 are generally recommended."
+            ),
         },
         "FaceExpressionRelativeLipsToggle": {
             "level": 4,
-            "label": "Relative Position",
+            "label": "Relative Mouth Animation",
             "default": False,
             "parentToggle": "FaceExpressionEnableBothToggle & FaceExpressionLipsToggle",
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Advanced",
-            "help": "Makes the animation relative to the initial pose of the source image. Can be better for a more natural look.",
+            "help": (
+                "Makes mouth movements relative to their initial position in the source image.\n"
+                "Helps maintain natural mouth movement and reduce unwanted changes to the mouth shape."
+            ),
         },
         "FaceExpressionFriendlyFactorLipsDecimalSlider": {
             "level": 4,
-            "label": "Lips Expression Factor",
+            "label": "Mouth Movement Intensity",
             "min_value": "0.0",
             "max_value": "3.0",
             "default": "1.0",
@@ -890,21 +1109,29 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Advanced",
-            "help": "Control the expression similarity between the driving face and the swapped face of the lips.",
+            "help": (
+                "Adjusts the intensity of mouth movements.\n"
+                "1.0: Normal movement intensity.\n"
+                "Below 1.0: Reduces mouth movement.\n"
+                "Above 1.0: Amplifies mouth movement."
+            ),
         },
         "FaceExpressionRetargetingLipsBothEnableToggle": {
             "level": 4,
-            "label": "Retargeting Lips",
+            "label": "Mouth Retargeting",
             "default": False,
             "parentToggle": "FaceExpressionEnableBothToggle & FaceExpressionLipsToggle",
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Advanced",
-            "help": "Adjusting or modifying the position, shape, or movement of the lips during the facial restoration process.",
+            "help": (
+                "Adjusts the transferred mouth movements to better fit the donor face.\n"
+                "Can help correct differences in mouth position and shape."
+            ),
         },
         "FaceExpressionRetargetingLipsMultiplierBothDecimalSlider": {
             "level": 5,
-            "label": "Lips Multiplier",
+            "label": "Mouth Retargeting Strength",
             "min_value": "0.0",
             "max_value": "2.0",
             "default": "1.0",
@@ -914,21 +1141,29 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Advanced",
-            "help": "Multiplier value for Retargeting Lips.",
+            "help": (
+                "Adjusts the strength of mouth retargeting.\n"
+                "1.0: Normal retargeting strength.\n"
+                "Below 1.0: Reduces the effect.\n"
+                "Above 1.0: Increases the effect."
+            ),
         },
         "FaceExpressionNormalizeLipsBothEnableToggle": {
             "level": 4,
-            "label": "Normalize Lips",
+            "label": "Mouth Shape Correction",
             "default": False,
             "parentToggle": "FaceExpressionEnableBothToggle & FaceExpressionLipsToggle",
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Advanced",
-            "help": "Normalize the lips during the facial restoration process.",
+            "help": (
+                "Applies correction to the mouth during expression transfer.\n"
+                "Helps reduce unwanted changes or distortions in mouth shape."
+            ),
         },
         "FaceExpressionNormalizeLipsThresholdBothDecimalSlider": {
             "level": 5,
-            "label": "Lips Threshold",
+            "label": "Mouth Correction Threshold",
             "min_value": "0.00",
             "max_value": "0.20",
             "default": "0.03",
@@ -938,21 +1173,27 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Advanced",
-            "help": "Threshold value for Normalize Lips.",
+            "help": (
+                "Sets the threshold used by mouth shape correction.\n"
+                "The exact effect of higher or lower values depends on how the correction is implemented."
+            ),
         },
         "FaceExpressionGeneralToggle": {
             "level": 3,
-            "label": "Restore General Face Features",
+            "label": "General Face Features",
             "default": False,
             "parentToggle": "FaceExpressionEnableBothToggle",
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Advanced",
-            "help": "Activate the restoration of general expressions. (Comment or Uncomment face parts in frame_edits.py for more control)",
+            "help": (
+                "Enables expression transfer for additional facial features, such as the nose, jaw, cheeks, and face contour.\n"
+                "You can choose which features are included using the options below once enabled."
+            ),
         },
         "FaceExpressionNeutral_GeneralDecimalSlider": {
             "level": 4,
-            "label": "Neutral General Factor",
+            "label": "General Expression Strength",
             "min_value": "0.00",
             "max_value": "1.00",
             "default": "0.30",
@@ -962,17 +1203,24 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Advanced",
-            "help": "Percentage of expression to add. Swapped Face already has some expression due to swap, adding complet expression is not recommended and slider should be lower than 1.0",
+            "help": (
+                "Controls how strongly expressions are transferred to the selected facial features.\n"
+                "Lower values produce subtler changes; higher values produce more pronounced changes.\n"
+                "The swapped face may already contain some expression, so values below 1.0 are generally recommended."
+            ),
         },
         "FaceExpressionRelativeGeneralToggle": {
             "level": 4,
-            "label": "Relative Position",
+            "label": "Relative Face Animation",
             "default": False,
             "parentToggle": "FaceExpressionEnableBothToggle & FaceExpressionGeneralToggle",
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Advanced",
-            "help": "Makes the animation relative to the initial pose of the source image. Reduces geometric distortions on face shape.",
+            "help": (
+                "Makes facial movements relative to the initial position in the source image.\n"
+                "Helps preserve the original face shape and reduce unwanted geometric distortions."
+            ),
         },
         "FaceExpressionGeneralNoseToggle": {
             "level": 4,
@@ -982,7 +1230,7 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Advanced",
-            "help": "Adds Nose Indices to the General Expression.",
+            "help": "Includes nose expressions in the transfer.",
         },
         "FaceExpressionGeneralJawToggle": {
             "level": 4,
@@ -992,7 +1240,7 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Advanced",
-            "help": "Adds Jaw Indices to the General Expression.",
+            "help": "Includes jaw movements and expressions in the transfer.",
         },
         "FaceExpressionGeneralCheekToggle": {
             "level": 4,
@@ -1002,31 +1250,31 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Advanced",
-            "help": "Adds Cheek Indices to the General Expression.",
+            "help": "Includes cheek movements and expressions in the transfer.",
         },
         "FaceExpressionGeneralContourToggle": {
             "level": 4,
-            "label": "Include Contour",
+            "label": "Include Face Contour",
             "default": True,
             "parentToggle": "FaceExpressionEnableBothToggle & FaceExpressionGeneralToggle",
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Advanced",
-            "help": "Adds Contour Indices to the General Expression.",
+            "help": "Includes changes to the face contour in the transfer.",
         },
         "FaceExpressionGeneralHeadToggle": {
             "level": 4,
-            "label": "Include Head top",
+            "label": "Include Upper Head",
             "default": True,
             "parentToggle": "FaceExpressionEnableBothToggle & FaceExpressionGeneralToggle",
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Advanced",
-            "help": "Adds Head Top Indices to the General Expression.",
+            "help": "Includes movement of the upper head region in the transfer.",
         },
         "FaceExpressionFriendlyFactorGeneralDecimalSlider": {
             "level": 4,
-            "label": "General Expression Factor",
+            "label": "General Movement Intensity",
             "min_value": "0.0",
             "max_value": "3.0",
             "default": "1.0",
@@ -1036,40 +1284,44 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "parentSelection": "FaceExpressionModeSelection",
             "requiredSelectionValue": "Advanced",
-            "help": "Control the expression intensity for General Features.",
+            "help": (
+                "Adjusts the intensity of movements in the selected facial features.\n"
+                "1.0: Normal movement intensity.\n"
+                "Below 1.0: Reduces movement.\n"
+                "Above 1.0: Amplifies movement."
+            ),
         },
         "AutoMouthExpressionEnableToggle": {
             "level": 1,
-            "label": "Enable Auto Mouth Expression",
+            "label": "Enable Mouth Expression Restorer",
             "default": False,
             "exec_function": control_actions.handle_auto_mouth_toggle,
             "exec_function_args": [],
             "help": (
-                "Triggers lip expression or face-parser mouth masks automatically when "
-                "mouth action is detected. In 'Expression Restorer' mode, takes "
-                "precedence over the face expression restorer's lip settings while "
-                "preserving your eye configuration. Deactivating auto mouth restores "
-                "normal face expression restorer behaviour for lips."
+                "Automatically activates lip expression or face-parser mouth masks when mouth movement is detected.\n"
+                "In Expression Restorer mode, this setting takes priority over the 'Mouth' settings in the face expression restorer,\n"
+                "while leaving your eye configuration unchanged.\n"
+                "When disabled, the face expression restorer controls mouth expressions normally."
             ),
         },
         "AutoMouthRestoreModeSelection": {
             "level": 2,
-            "label": "Trigger Mode",
+            "label": "Mouth Processing Mode",
             "options": ["Expression Restorer", "Face Parser Only"],
             "default": "Expression Restorer",
             "parentToggle": "AutoMouthExpressionEnableToggle",
             "requiredToggleValue": True,
             "help": (
-                "'Expression Restorer': overrides the face expression restorer lip "
-                "settings when mouth is detected — preserves your eye/brow/general "
-                "restorer settings, updates mouth position. Slower (runs LivePortrait). "
-                "'Face Parser Only': applies face-parser mouth dilation masks only, "
-                "no expression transfer — faster, similar to xseg mouth."
+                "'Expression Restorer': Uses LivePortrait to update mouth expressions and position, when mouth movement is detected.\n"
+                "Overrides the regular Mouth settings while preserving your Eye, Eyebrow, and General Face Features settings.\n"
+                "⚠ Slower processing.\n\n"
+                "'Face Parser Only': Applies face-parser mouth masks without transferring expressions.\n"
+                "🔻 Faster processing, but similar to XSeg mouth masking.\n"
             ),
         },
         "AutoMouthOpenThresholdDecimalSlider": {
             "level": 2,
-            "label": "Confidence Threshold",
+            "label": "Mouth Opening Threshold",
             "min_value": "0.01",
             "max_value": "0.99",
             "default": "0.50",
@@ -1079,16 +1331,16 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "enable_refresh_frame": False,
             "help": (
-                "Minimum lip-open ratio required to activate the auto-mouth feature. "
-                "The ratio is vertical_gap / horizontal_span of the mouth. "
-                "Typical conversational values are 0.20–0.50; "
-                "above 0.60 only fires for a very wide-open mouth. "
-                "Lower values are more sensitive; higher values require a larger opening."
+                "Sets how wide the mouth must open to activate the auto-mouth feature.\n"
+                "The opening ratio is calculated as the vertical gap divided by the horizontal span of the mouth.\n"
+                "Lower values make detection more sensitive, allowing smaller mouth openings to trigger the feature.\n"
+                "Higher values require a wider mouth opening.\n"
+                "Typical conversational values are 0.20–0.50; values above 0.60 generally trigger only when the mouth is opened wide."
             ),
         },
         "AutoMouthEMAAlphaDecimalSlider": {
             "level": 2,
-            "label": "EMA Smoothing",
+            "label": "Detection Smoothing",
             "min_value": "0.05",
             "max_value": "1.00",
             "default": "0.40",
@@ -1098,14 +1350,15 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "enable_refresh_frame": False,
             "help": (
-                "Exponential moving-average factor applied to the detection confidence. "
-                "Lower values smooth more aggressively (slower reaction); "
-                "1.0 means no smoothing (instant response)."
+                "Controls how smoothly mouth detection responds to changes in detection confidence.\n"
+                "Lower values apply more smoothing, reducing rapid fluctuations but making the response slower.\n"
+                "Higher values respond more quickly to changes.\n"
+                "1.0: No smoothing; responds immediately to each detection."
             ),
         },
         "AutoMouthExpressionStrengthDecimalSlider": {
             "level": 2,
-            "label": "Expression Strength",
+            "label": "Mouth Expression Strength",
             "min_value": "0.10",
             "max_value": "1.50",
             "default": "1.00",
@@ -1115,34 +1368,34 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "enable_refresh_frame": False,
             "help": (
-                "Base expression factor applied to lips when auto-mouth is active. "
-                "Actual strength is scaled proportionally with how far above the "
-                "threshold the detected confidence is (smooth ramp-in)."
+                "Sets the base strength of mouth expressions when auto-mouth is active.\n"
+                "The actual strength increases proportionally as the detected mouth opening exceeds the activation threshold.\n"
+                "This creates a gradual transition rather than applying the full expression strength as soon as the threshold is reached."
             ),
         },
         "AutoMouthAnimationRegionSelection": {
             "level": 2,
-            "label": "Animation Region",
+            "label": "Expression Transfer Region",
             "options": ["lips", "all"],
             "default": "lips",
             "parentToggle": "AutoMouthExpressionEnableToggle",
             "requiredToggleValue": True,
             "help": (
-                "Used when the face expression restorer is not already enabled. "
-                "'lips' transfers only mouth motion. 'all' includes eyes too. "
-                "When the restorer is active, eye settings are inherited from it automatically."
+                "Determines which facial regions are included in expression transfer when the Face Expression Restorer is not enabled.\n"
+                "'lips': Transfers mouth movements only.\n"
+                "'all': Includes both mouth and eye movements.\n"
+                "When the Face Expression Restorer is enabled, its eye settings are inherited automatically."
             ),
         },
         "AutoMouthNormalizeLipsToggle": {
             "level": 2,
-            "label": "Normalize Lips",
+            "label": "Mouth Shape Correction",
             "default": True,
             "parentToggle": "AutoMouthExpressionEnableToggle",
             "requiredToggleValue": True,
             "help": (
-                "Enables lip-ratio normalisation for better lip shape accuracy. "
-                "In Expression Restorer mode uses lip retargeting (Advanced) or "
-                "lp_retarget_lip (Simple/fallback)."
+                "Corrects the mouth proportions during expression transfer to help preserve a natural-looking mouth shape.\n"
+                "In Expression Restorer mode, uses the appropriate lip correction method for the selected mode."
             ),
         },
         "AutoMouthExcludeUpperTeethToggle": {
@@ -1152,9 +1405,9 @@ COMMON_LAYOUT_DATA: Any = {
             "parentToggle": "AutoMouthExpressionEnableToggle",
             "requiredToggleValue": True,
             "help": (
-                "When auto-mouth is active, trims the top part of the inner-mouth "
-                "face-parser mask to keep swapped upper teeth visible while preserving "
-                "original inner-mouth content like tongue/cavity."
+                "Prevents the inner-mouth mask from covering the donor's upper teeth.\n"
+                "Keeps the donor's teeth visible while preserving original mouth details,\n"
+                "such as the tongue and mouth cavity."
             ),
         },
         "AutoMouthShowDebugOutlineToggle": {
@@ -1164,13 +1417,14 @@ COMMON_LAYOUT_DATA: Any = {
             "parentToggle": "AutoMouthExpressionEnableToggle",
             "requiredToggleValue": True,
             "help": (
-                "Draw a green outline around the mouth region on the preview frame "
-                "for debugging. Only visible when Auto Mouth Expression is active."
+                "Draw a green outline around the mouth region on the preview frame\n"
+                "for debugging. Only visible when Auto Mouth Expression is active.\n"
+                "💡 Prints it on output media too"
             ),
         },
         "AutoMouthMouthParserSlider": {
             "level": 2,
-            "label": "Mouth Parser",
+            "label": "Inner Mouth Mask Expansion",
             "min_value": "0",
             "max_value": "30",
             "default": "1",
@@ -1179,13 +1433,14 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "enable_refresh_frame": False,
             "help": (
-                "Dilation amount for the inner-mouth face-parser mask when auto-mouth "
-                "is active. Overrides the Mouth slider in the Face Swap tab."
+                "Controls how much the inner-mouth mask expands around the mouth.\n"
+                "Higher values cover a larger area; lower values keep the mask tighter.\n"
+                "Overrides the Mouth slider in the Face Swap tab."
             ),
         },
         "AutoMouthUpperLipParserSlider": {
             "level": 2,
-            "label": "Upper Lip Parser",
+            "label": "Upper Lip Mask Expansion",
             "min_value": "0",
             "max_value": "30",
             "default": "3",
@@ -1194,13 +1449,14 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "enable_refresh_frame": False,
             "help": (
-                "Dilation amount for the upper-lip face-parser mask when auto-mouth "
-                "is active. Overrides the Upper Lip slider in the Face Swap tab."
+                "Controls how much the upper-lip mask expands around the upper lip.\n"
+                "Higher values cover a larger area; lower values keep the mask tighter.\n"
+                "Overrides the Upper Lip slider in the Face Swap tab."
             ),
         },
         "AutoMouthLowerLipParserSlider": {
             "level": 2,
-            "label": "Lower Lip Parser",
+            "label": "Lower Lip Mask Expansion",
             "min_value": "0",
             "max_value": "30",
             "default": "8",
@@ -1209,8 +1465,8 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "enable_refresh_frame": False,
             "help": (
-                "Dilation amount for the lower-lip face-parser mask when auto-mouth "
-                "is active. Overrides the Lower Lip slider in the Face Swap tab."
+                "Controls how much the lower-lip mask expands around the lower lip.\n"
+                "Higher values cover a larger area; lower values keep the mask tighter."
             ),
         },
     },
