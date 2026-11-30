@@ -181,7 +181,6 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "default": "Auto",
             "parentToggle": "SecondarySwapperEnableToggle",
             "requiredToggleValue": True,
-            "help": "Select the rendering resolution for the secondary swapper model.",
             "help": (
                 "Select the rendering resolution for the secondary swapper model.\n"
                 "💡 Recommended set to 'Auto'"
