@@ -2943,9 +2943,6 @@ class PipelineProcessor:
             swap_adj = v2.functional.adjust_sharpness(
                 swap_adj, parameters["ColorSharpnessDecimalSlider"]
             )
-            swap_adj = v2.functional.adjust_hue(
-                swap_adj, parameters["ColorHueDecimalSlider"]
-            )
 
             swap_adj = swap_adj * 255.0
 

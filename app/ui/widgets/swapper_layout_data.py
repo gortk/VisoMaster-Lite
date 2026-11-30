@@ -9,7 +9,7 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
 "Swapper": {
     "SwapModelSelection": {
         "level": 1,
-        "label": "Swapper Model  ◜",
+        "label": "Swapper Model 💬",
         "options": [
             "Inswapper128",
             "AlphaFace",
@@ -37,7 +37,8 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "• AlphaFace — Strong identity; better for angled faces (~2–3 GB)\n"
             "• CSCS — Strong identity preservation; challenging angles (~2–4 GB)\n"
             "• SimSwap512 — High-resolution; fine detail and fidelity (~3–4 GB)\n"
-            "• DeepFaceLive (DFM) — High-quality video/character-specific swap (~3–5 GB+)"
+            "• DeepFaceLive (DFM) — High-quality video/character-specific swap (~3–5 GB+)\n\n"
+            "💡 Recommended models are: AlphaFace and Inswapper128"
             ),
         },
 
@@ -45,19 +46,32 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "level": 2,
             "label": "Swapper Resolution",
             "options": ["128", "256", "384", "512", "Auto"],
-            "default": "128",
+            "default": "Auto",
             "parentSelection": "SwapModelSelection",
             "requiredSelectionValue": "Inswapper128",
-            "help": "Select the resolution for the swapped face in pixels. Higher values offer better quality but are slower to process. Auto dynamically selects the best resolution based on the input image size.",
+            "help": (
+                "Selects the resolution used to generate the swapped face.\n"
+                "Higher resolutions can provide more detail but take\n"
+                "longer to process. Auto selects a resolution based on\n"
+                "the input image size.\n"
+                "💡 Recommended to set this to 'Auto'"
+            ),
         },
         "AlphaFaceResSelection": {
             "level": 2,
             "label": "Swapper Resolution",
             "options": ["256", "512", "Auto"],
-            "default": "256",
+            "default": "Auto",
             "parentSelection": "SwapModelSelection",
             "requiredSelectionValue": "AlphaFace",
-            "help": "Select the rendering resolution for AlphaFace. '256' is native (fastest). '512' uses sub-pixel phase-shift tiling to preserve extremely fine skin and eye details (runs 4x slower). 'Auto' dynamically selects 512px only when the face is large.",
+            "help": (
+                "Selects the rendering resolution for AlphaFace.\n"
+                "256 is the native resolution and processes fastest.\n"
+                "512 uses sub-pixel phase-shift tiling to preserve very\n"
+                "fine skin and eye details, but takes about 4x longer.\n"
+                "Auto selects 512 only when the face is large enough.\n"
+                "💡 Recommended to set this to 'Auto'"
+            ),
         },
         "InStyleResAEnableToggle": {
             "level": 2,
@@ -65,7 +79,11 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "default": False,
             "parentSelection": "SwapModelSelection",
             "requiredSelectionValue": "InStyleSwapper256 Version A",
-            "help": "Like the inswapper Resolution (512) for InStyleSwappers. i dont know to hide it with 3 selections possible :(.",
+            "help": (
+                "Enables 512-resolution processing for InStyleSwapper\n"
+                "Version A, similar to the 512 resolution option in\n"
+                "Inswapper."
+            ),
         },
         "InStyleResBEnableToggle": {
             "level": 2,
@@ -73,7 +91,11 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "default": False,
             "parentSelection": "SwapModelSelection",
             "requiredSelectionValue": "InStyleSwapper256 Version B",
-            "help": "Like the inswapper Resolution (512) for InStyleSwappers. i dont know to hide it with 3 selections possible :(.",
+            "help": (
+                "Enables 512-resolution processing for InStyleSwapper\n"
+                "Version B, similar to the 512 resolution option in\n"
+                "Inswapper."
+            ),
         },
         "InStyleResCEnableToggle": {
             "level": 2,
@@ -81,7 +103,11 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "default": False,
             "parentSelection": "SwapModelSelection",
             "requiredSelectionValue": "InStyleSwapper256 Version C",
-            "help": "Like the inswapper Resolution (512) for InStyleSwappers. i dont know to hide it with 3 selections possible :(.",
+            "help": (
+                "Enables 512-resolution processing for InStyleSwapper\n"
+                "Version C, similar to the 512 resolution option in\n"
+                "Inswapper."
+            ),
         },
         "DFMModelSelection": {
             "level": 2,
@@ -90,7 +116,10 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "default": lambda manager: manager.get_default_value(),
             "parentSelection": "SwapModelSelection",
             "requiredSelectionValue": "DeepFaceLive (DFM)",
-            "help": "Select which pretrained DeepFaceLive (DFM) Model to use for swapping.",
+            "help": (
+                "Selects which pretrained DeepFaceLive (DFM) model to\n"
+                "use for face swapping."
+            ),
         },
         "DFMAmpMorphSlider": {
             "level": 2,
@@ -101,7 +130,9 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 1,
             "parentSelection": "SwapModelSelection",
             "requiredSelectionValue": "DeepFaceLive (DFM)",
-            "help": "AMP Morph Factor for DFM AMP Models",
+            "help": (
+                "Adjusts the morph factor used by DFM AMP models."
+            ),
         },
         "DFMRCTColorToggle": {
             "level": 2,
@@ -109,17 +140,22 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "default": False,
             "parentSelection": "SwapModelSelection",
             "requiredSelectionValue": "DeepFaceLive (DFM)",
-            "help": "RCT Color Transfer for DFM Models",
+            "help": (
+                "Enables RCT color transfer for DFM models."
+            ),
         },
         "SecondarySwapperEnableToggle": {
             "level": 1,
             "label": "Secondary Swapper",
             "default": False,
-            "help": "Run a second swapper model sequentially and blend the results.",
+            "help": (
+                "Run a second swapper model sequentially and blend the results.\n"
+                "💡 Recommended ON"
+            ),
         },
         "SecondarySwapModelSelection": {
             "level": 2,
-            "label": "Secondary Model",
+            "label": "Secondary Swapper Model",
             "options": [
                 "Inswapper128",
                 "AlphaFace",
@@ -130,16 +166,26 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "default": "AlphaFace",
             "parentToggle": "SecondarySwapperEnableToggle",
             "requiredToggleValue": True,
-            "help": "Choose the secondary swapper model to blend with the primary. This will generally increase detail of the faces.\n Restricted to models sharing the Inswapper128ArcFace latent space.",
+            "help": (
+                "Selects a secondary swapper model to blend with the\n"
+                "primary model. This can protect identity in the the donor face.\n"
+                "Only models that share the Inswapper128ArcFace latent space are supported.\n"
+                "💡 Recommended: AlphaFace and Inswapper128, play with the order"
+                 
+            ),
         },
         "SecondarySwapperResSelection": {
             "level": 2,
-            "label": "Secondary Resolution",
+            "label": "Secondary Swapper Resolution",
             "options": ["256", "512", "Auto"],
             "default": "Auto",
             "parentToggle": "SecondarySwapperEnableToggle",
             "requiredToggleValue": True,
             "help": "Select the rendering resolution for the secondary swapper model.",
+            "help": (
+                "Select the rendering resolution for the secondary swapper model.\n"
+                "💡 Recommended set to 'Auto'"
+            ),
         },
         "SecondarySwapperBlendAmountSlider": {
             "level": 2,
@@ -150,7 +196,12 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 1,
             "parentToggle": "SecondarySwapperEnableToggle",
             "requiredToggleValue": True,
-            "help": "Blend weight of the secondary model (0 = 100% Primary, 100 = 100% Secondary).",
+            "help": (
+                "Controls the blend between the primary and secondary models.\n"
+                "0 uses 100% primary and 0% secondary\n"
+                "100 uses 0% primary and 100% secondary.\n"
+                "💡 Recommended leave this at default 50"
+            ),
         },
         "SecondaryTextureOnlyEnableToggle": {
             "level": 2,
@@ -158,7 +209,12 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "default": False,
             "parentToggle": "SecondarySwapperEnableToggle",
             "requiredToggleValue": True,
-            "help": "Applies Frequency Separation to extract the crisp texture from the secondary model while locking the primary model's facial shape, geometry, and color. Eliminates double-face ghosting.",
+            "help": (
+                "Extracts fine texture from the secondary model while retaining the primary\n"
+                "model's facial shape, geometry, and color.\n" 
+                "Designed to reduce double-face ghosting.\n"
+                "💡 Recommended to test it per case"
+            ),
         },
         "SecondaryTextureRadiusSlider": {
             "level": 3,
@@ -169,7 +225,11 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 1,
             "parentToggle": "SecondarySwapperEnableToggle & SecondaryTextureOnlyEnableToggle",
             "requiredToggleValue": True,
-            "help": "Separation filter radius. Lower values capture fine micro-pores (close-ups). Higher values capture broader skin texture.",
+            "help": (
+                "Lower values focus on finer details, such as skin pores.\n"
+                "Higher values capture broader texture features.\n"
+                "💡 Recommended leave at default"
+            ),
         },
         "SecondaryTextureCoringDecimalSlider": {
             "level": 3,
@@ -181,14 +241,27 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 1.0,
             "parentToggle": "SecondarySwapperEnableToggle & SecondaryTextureOnlyEnableToggle",
             "requiredToggleValue": True,
-            "help": "Soft-knee threshold for edge clamping. Prevents high-contrast edges (jawlines, hair, iris) from bleeding while keeping subtle skin pores.",
+            "help": (
+                "Sets the soft-knee threshold for edge clamping.\n"
+                "Helps prevent high-contrast edges, such as jawlines,\n"
+                "hair, and irises, from bleeding into the texture,\n"
+                "while preserving subtle details like skin pores.\n"
+                "💡 Recommended leave at default"
+            ),
         },
         "FaceAlignmentInterpolation": {
             "level": 1,
             "label": "Face Alignment Interpolation",
             "options": ["Bilinear", "Bicubic"],
             "default": "Bilinear",
-            "help": "Interpolation mode used when warping the face into the 512x512 alignment crop. Bicubic preserves more high-frequency detail (sharper edges, eye corneas) at a small extra cost.",
+            "help": (
+                "Selects the interpolation method used when warping\n"
+                "the face into the 512x512 alignment crop. Bicubic\n"
+                "interpolation can preserve more fine detail and produce\n"
+                "sharper edges, such as around the eyes, at a small\n"
+                "additional processing cost.\n"
+                "💡 Recommended leave at default"
+            ),
         },
         "SimilarityThresholdSlider": {
             "level": 1,
@@ -197,7 +270,11 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "max_value": "100",
             "default": "60",
             "step": 1,
-            "help": "Set the similarity threshold to control how similar the detected face should be to the reference (target) face.",
+            "help": (
+                "Sets how closely a detected face must match the\n"
+                "target face to be considered a match.\n"
+                "💡 Recommended leave at default"
+            ),
         },
         "PreSwapSharpnessDecimalSlider": {
             "level": 1,
@@ -207,15 +284,23 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "default": "1.0",
             "step": 0.1,
             "decimals": 1,
-            "help": 'Sharpens the original face befor swapping. can sometimes be usefull. care it can tamper with "Auto Face Restorer"!',
+            "help": (
+                "Adjusts the sharpness of the original face before\n"
+                "swapping. This can sometimes improve the result.\n"
+                "⚠ May interfere with the 'Auto Restorer' inside Restorers tab."
+            ),
         },
     },
-    "Swap strength and likeness": {
+    "Donor Identity Preservation": {
         "StrengthEnableToggle": {
             "level": 1,
-            "label": "Strength",
+            "label": "Donor Face Strength",
             "default": False,
-            "help": "Apply additional swapping iterations to increase the strength of the result, which may increase likeness.",
+            "help": (
+                "Applies additional face-swapping iterations to strengthen\n"
+                "the result. More passes improve identity on donor faces.\n"
+                "💡 Recommended ON."
+            ),
         },
         "StrengthMode2EnableToggle": {
             "level": 2,
@@ -223,51 +308,72 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "default": False,
             "parentToggle": "StrengthEnableToggle",
             "requiredToggleValue": True,
-            "help": "Use the advanced iteration mode (Phase Correlation & Frequency Separation) to prevent drift and preserve skin texture during multiple swaps.",
+            "help": (
+                "Uses an advanced iteration mode to preserve skin texture.\n"
+                "ℹ  May give better results or slightly more 'fake' results."
+            ),
         },
         "StrengthAmountSlider": {
             "level": 2,
-            "label": "Primary Strength",
+            "label": "Primary Donor Strength",
             "min_value": "0",
             "max_value": "500",
-            "default": "100",
+            "default": "200",
             "step": 25,
             "parentToggle": "StrengthEnableToggle",
             "requiredToggleValue": True,
-            "help": "Adjust iterations for the primary model (100 = 1 pass). 0 turns the primary swap off.",
+            "help": (
+                "Sets the number of passes for the primary model.\n"
+                "100 = 1 pass.\n" 
+                "0 = disables the primary model.\n"
+                "ℹ  This is the primary option to make donor faces preserve their identity better.\n"
+                "💡 Recommended to set this to 200"
+            ),
         },
         "SecondaryStrengthAmountSlider": {
             "level": 2,
-            "label": "Secondary Strength",
+            "label": "Secondary Donor Strength",
             "min_value": "0",
             "max_value": "500",
             "default": "100",
             "step": 25,
             "parentToggle": "StrengthEnableToggle",
             "requiredToggleValue": True,
-            "help": "Adjust iterations for the secondary model (100 = 1 pass). 0 turns the secondary swap off.",
+            "help": (
+                "Sets the number of passes for the secondary model.\n"
+                "100 = 1 pass.\n" 
+                "0 = disables the primary model.\n"
+                "💡 Recommended to set this to 100"
+            ),
         },
         "FaceLikenessEnableToggle": {
             "level": 1,
-            "label": "Face Likeness",
+            "label": "Face Identity Adjustment",
             "default": False,
-            "help": "This is a feature to perform direct adjustments to likeness of faces.",
+            "help": (
+                "You can push for more original or more donor face likeness"
+            ),
         },
         "FaceLikenessFactorDecimalSlider": {
             "level": 2,
             "label": "Amount",
             "min_value": "-1.0",
             "max_value": "3.0",
-            "default": "0.0",
+            "default": "0.6",
             "decimals": 1,
             "step": 0.1,
             "parentToggle": "FaceLikenessEnableToggle",
             "requiredToggleValue": True,
-            "help": "Determines the factor of likeness between the source and assigned faces.",
+            "help": (
+                "Controls the likeness adjustment between the donor\n"
+                "face and the target face.\n"
+                "More = donor face.\n"
+                "Less = original face."
+            ),
         },
         "FaceLikenessStrengthDecimalSlider": {
             "level": 2,
-            "label": "Volumetric Strength",
+            "label": "Identity Strength",
             "min_value": "1.00",
             "max_value": "1.50",
             "default": "1.00",
@@ -275,33 +381,22 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 0.01,
             "parentToggle": "FaceLikenessEnableToggle",
             "requiredToggleValue": True,
-            "help": "Determines the strength of the likeness factor.",
-        },
-        "FaceKeypointsReplaceEnableToggle": {
-            "level": 1,
-            "label": "Face Keypoints Replacer",
-            "default": False,
-            "help": "Adjust the source face to get the target KPS points",
-        },
-        "FaceKeypointsReplaceDecimalSlider": {
-            "level": 2,
-            "label": "Amount",
-            "min_value": "0.00",
-            "max_value": "1.00",
-            "default": "0.00",
-            "decimals": 2,
-            "step": 0.05,
-            "parentToggle": "FaceKeypointsReplaceEnableToggle",
-            "requiredToggleValue": True,
-            "help": "Determines the factor of KPS transfert from target to the source face.",
+            "help": (
+                "Controls the strength of the identity adjustment\n"
+                "between the donor face and the target face."
+            ),
         },
     },
     "Masks": {
         "BordermaskEnableToggle": {
             "level": 1,
-            "label": "Border Mask",
+            "label": "Swap Border Mask",
             "default": True,  # Default to True to prevent black square around the swap when no occlusion is selected
-            "help": "A rectangle with adjustable bottom, left, right, top, and sides that masks the swapped face result back into the original image.",
+            "help": (
+                "Limits the donor face to an adjustable rectangular area.\n"
+                "Use the border controls to adjust the top, bottom, left,\n"
+                "and right boundaries of the donor face."
+            ),
         },
         "BorderBottomSlider": {
             "level": 2,
@@ -312,7 +407,9 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 1,
             "parentToggle": "BordermaskEnableToggle",
             "requiredToggleValue": True,
-            "help": "A rectangle with adjustable bottom, left, right, top, and sides that masks the swapped face result back into the original image.",
+            "help": (
+                "Crops the donor face from the bottom side."
+            ),
         },
         "BottomBorderBlurSlider": {
             "level": 3,
@@ -323,7 +420,10 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 1,
             "parentToggle": "BordermaskEnableToggle",
             "requiredToggleValue": True,
-            "help": "Bottom Border mask blending distance.",
+            "help": (
+                "Controls the softness of the bottom border boundary.\n"
+                "Increase to create a smoother blend at the edge."
+            ),
         },
         "BorderLeftSlider": {
             "level": 2,
@@ -334,7 +434,9 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 1,
             "parentToggle": "BordermaskEnableToggle",
             "requiredToggleValue": True,
-            "help": "A rectangle with adjustable bottom, left, right, top, and sides that masks the swapped face result back into the original image.",
+            "help": (
+                "Crops the donor face from the left side."
+            ),
         },
         "LeftBorderBlurSlider": {
             "level": 3,
@@ -345,7 +447,10 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 1,
             "parentToggle": "BordermaskEnableToggle",
             "requiredToggleValue": True,
-            "help": "Left Border mask blending distance.",
+            "help": (
+                "Controls the softness of the left border boundary.\n"
+                "Increase to create a smoother blend at the edge."
+            ),
         },
         "BorderRightSlider": {
             "level": 2,
@@ -356,7 +461,9 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 1,
             "parentToggle": "BordermaskEnableToggle",
             "requiredToggleValue": True,
-            "help": "A rectangle with adjustable bottom, left, right, top, and sides that masks the swapped face result back into the original image.",
+            "help": (
+                "Crops the donor face from the right side."
+            ),
         },
         "RightBorderBlurSlider": {
             "level": 3,
@@ -367,7 +474,10 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 1,
             "parentToggle": "BordermaskEnableToggle",
             "requiredToggleValue": True,
-            "help": "Right Border mask blending distance.",
+            "help": (
+                "Controls the softness of the right border boundary.\n"
+                "Increase to create a smoother blend at the edge."
+            ),
         },
         "BorderTopSlider": {
             "level": 2,
@@ -378,7 +488,9 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 1,
             "parentToggle": "BordermaskEnableToggle",
             "requiredToggleValue": True,
-            "help": "A rectangle with adjustable bottom, left, right, top, and sides that masks the swapped face result back into the original image.",
+            "help": (
+                "Crops the donor face from the top side."
+            ),
         },
         "TopBorderBlurSlider": {
             "level": 3,
@@ -389,7 +501,10 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 1,
             "parentToggle": "BordermaskEnableToggle",
             "requiredToggleValue": True,
-            "help": "Top Border mask blending distance.",
+            "help": (
+                "Controls the softness of the top border boundary.\n"
+                "Increase to create a smoother blend at the edge."
+            ),
         },
         "ProfileAngleMaskEnableToggle": {
             "level": 1,
@@ -423,7 +538,12 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "level": 1,
             "label": "Occlusion Mask",
             "default": False,
-            "help": "Allow objects occluding the face to show up in the swapped image.",
+            "help": (
+                "Preserves objects that overlap the original face, such\n"
+                "as glasses, hands, or microphones, so they remain visible\n"
+                "in front of the donor face.\n"
+                "💡 Recommended ON"
+            ),
             "exec_function": control_actions.handle_face_mask_state_change,
             "exec_function_args": ["OccluderEnableToggle"],
         },
@@ -440,27 +560,40 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
         },
         "OccluderTonguePriorityToggle": {
             "level": 2,
-            "label": "Tongue/Mouth Priority",
+            "label": "Tongue Priority",
             "default": False,
             "parentToggle": "OccluderEnableToggle",
             "requiredToggleValue": True,
-            "help": "Prevents the tongue or inner mouth objects from being erased when increasing the Occluder Size. Uses FaceParser to protect inner mouth area.",
+            "help": (
+                "Helps protect the tongue and inner mouth from being\n"
+                "masked out when increasing the Occluder mask size.\n"
+                "Uses Face Parser to preserve the inner mouth area."
+            ),
         },
         "DFLXSegEnableToggle": {
             "level": 1,
-            "label": "DFL XSeg Mask",
+            "label": "DFL XSeg Occlusion Mask",
             "default": False,
-            "help": "Allow objects occluding the face to show up in the swapped image.",
+            "help": (
+                "Preserves things that overlap the original face, such\n"
+                "as glasses, hands, microphones, etc. so they remain visible\n"
+                "in front of the donor face.\n"
+                "💡 Recommended ON"
+            ),
             "exec_function": control_actions.handle_face_mask_state_change,
             "exec_function_args": ["DFLXSegEnableToggle"],
         },
         "XSegExcludeInnerMouthToggle": {
             "level": 2,
-            "label": "Mouth/Lips Protection",
+            "label": "Inner Mouth Protection",
             "default": False,
             "parentToggle": "DFLXSegEnableToggle",
             "requiredToggleValue": True,
-            "help": "Prevents XSeg from masking out the inner mouth area. Fixes artifacts where open mouths are mistaken for obstacles.",
+            "help": (
+                "Helps prevent DFL XSeg from masking out the inner mouth\n"
+                "area. Reduces artifacts when an open mouth is incorrectly\n"
+                "identified as an obstacle."
+            ),
         },
         "XSegExcludeInnerObstaclesToggle": {
             "level": 2,
@@ -468,7 +601,12 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "default": False,
             "parentToggle": "DFLXSegEnableToggle",
             "requiredToggleValue": True,
-            "help": "Prevents XSeg from masking out the face obstacles that cover the face like glasses, microphone, hand on face, etc. when using positive values.",
+            "help": (
+                "Helps prevent DFL XSeg from masking out objects that\n"
+                "overlap the face, such as glasses, microphones, or hands.\n"
+                "This protection applies when using positive values.\n"
+                "💡 Recommended ON"
+            ),
         },
         "DFLXSegSizeSlider": {
             "level": 2,
@@ -479,18 +617,25 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 1,
             "parentToggle": "DFLXSegEnableToggle",
             "requiredToggleValue": True,
-            "help": "Grows or shrinks the occluded region.",
+            "help": (
+                "Adjusts the size of the DFL XSeg occlusion mask.\n"
+                "Increase to expand the masked area, or decrease to shrink it."
+            ),
         },
         "OccluderXSegBlurSlider": {
             "level": 1,
-            "label": "Occluder/DFL XSeg Blur",
+            "label": "Occluder/XSeg Mask Edge Blur",
             "min_value": "0",
             "max_value": "100",
             "default": "0",
             "step": 1,
             "parentToggle": "OccluderEnableToggle | DFLXSegEnableToggle",
             "requiredToggleValue": True,
-            "help": "Blend value for Occluder and XSeg.",
+            "help": (
+                "Controls the softness of the Occluder and DFL XSeg\n"
+                "mask edges. Increase to create smoother blending\n"
+                "between the donor face and masked areas."
+            ),
         },
         "SegGuardEnableToggle": {
             "level": 1,
@@ -499,22 +644,16 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "parentToggle": "OccluderEnableToggle | DFLXSegEnableToggle",
             "requiredToggleValue": True,
             "help": (
-                "The Occluder and DFL XSeg models are trained mostly on frontal faces "
-                "and can collapse on extreme side angles, marking the whole face as "
-                "occluded. That empties the mask and the swap silently disappears for "
-                "those frames - the swap comes back if you disable the mask.\n\n"
-                "With this on, a collapsing mask is smoothly reinforced within the "
-                "inner face region instead of vanishing, while keeping normal XSeg and "
-                "downstream pipeline masks intact.\n\n"
-                "It only triggers when the head is at an extreme angle AND almost "
-                "nothing of the face survives, because a low face ratio on its own is "
-                "also what a CORRECT prediction looks like when a hand really does "
-                "cover the face."
+                "Prevents the face swap from disappearing when the head\n"
+                "turns sharply sideways and the Occluder or XSeg mask\n"
+                "incorrectly removes almost the entire face.\n"
+                "When this happens, the mask is reinforced within the\n"
+                "inner face area. Normal occlusion handling is preserved."
             ),
         },
         "SegGuardMinYawSlider": {
             "level": 2,
-            "label": "Min Head Angle",
+            "label": "Minimum Head Angle",
             "min_value": "0",
             "max_value": "180",
             "default": "60",
@@ -522,21 +661,18 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "parentToggle": "SegGuardEnableToggle",
             "requiredToggleValue": True,
             "help": (
-                "How far the head must be turned away from the camera before a "
-                "collapsed mask is treated as model failure. 0 = facing the camera, "
-                "90 = full profile, 180 = facing away.\n\n"
-                "Lower fires on more frames (more swaps rescued, but more risk of "
-                "ignoring real occlusion); higher fires on fewer. 180 effectively "
-                "disables the safeguard.\n\n"
-                "Read from YawNet when 'Head Yaw (YawNet)' is enabled in Settings, "
-                "otherwise from the landmark-based estimate, which is less reliable at "
-                "exactly these angles. This default is a plausible guess, not a "
-                "measured value - tune it on your own footage."
+                "Sets the minimum head angle at which the safeguard can activate.\n"
+                "0 = facing the camera\n" 
+                "90 = full profile\n"
+                "180 = facing away\n"
+                "Lower values allow the safeguard to activate at less\n"
+                "extreme angles. Higher values restrict it to more extreme\n"
+                "angles. 180 effectively disables it."
             ),
         },
         "SegGuardMinFaceRatioSlider": {
             "level": 2,
-            "label": "Min Face Area",
+            "label": "Minimum Face Area",
             "min_value": "0",
             "max_value": "100",
             "default": "10",
@@ -544,114 +680,26 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "parentToggle": "SegGuardEnableToggle",
             "requiredToggleValue": True,
             "help": (
-                "How little of the face must survive the mask before it counts as a "
-                "collapse, as a percentage of the crop.\n\n"
-                "At 10, a mask keeping less than 10% of the crop is suspect. Raise it "
-                "if profile swaps still vanish; lower it if real occlusion (a hand, a "
-                "microphone) is being ignored. 0 disables the safeguard.\n\n"
-                "This default is a plausible guess, not a measured value."
+                "Sets how much of the face must remain visible in the\n"
+                "mask before it is treated as a possible mask failure.\n"
+                "At 10, a mask retaining less than 10% of the face area\n"
+                "can trigger the safeguard. Raise this value if swaps\n"
+                "still disappear. Lower it if real occlusions, such as\n"
+                "hands or microphones, are incorrectly ignored.\n"
+                "0 disables this check."
             ),
         },
-        "XSegMouthEnableToggle": {
-            "level": 2,
-            "label": "Xseg Mouth",
-            "default": False,
-            "parentToggle": "DFLXSegEnableToggle",
-            "requiredToggleValue": True,
-            "help": "Use second Xseg Mask on mouth region.",
-        },
-        "DFLXSeg2SizeSlider": {
-            "level": 3,
-            "label": "Size",
-            "min_value": "-50",
-            "max_value": "50",
-            "default": "-1",
-            "step": 1,
-            "parentToggle": "DFLXSegEnableToggle & XSegMouthEnableToggle",
-            "requiredToggleValue": True,
-            "help": "Grows or shrinks the occluded mouth region Xseg Mask.",
-        },
-        "XSeg2BlurSlider": {
-            "level": 3,
-            "label": "Blur",
-            "min_value": "0",
-            "max_value": "100",
-            "default": "4",
-            "step": 1,
-            "parentToggle": "DFLXSegEnableToggle & XSegMouthEnableToggle",
-            "requiredToggleValue": True,
-            "help": "Blur for mouth XSeg Mask",
-        },
-        "XsegMouthParserSlider": {
-            "level": 3,
-            "label": "Mouth",
-            "min_value": "0",
-            "max_value": "30",
-            "default": "2",
-            "step": 1,
-            "parentToggle": "DFLXSegEnableToggle & XSegMouthEnableToggle",
-            "requiredToggleValue": True,
-            "help": "Grow Mouth Region (uses Faceparser on swap)",
-        },
-        "XsegUpperLipParserSlider": {
-            "level": 3,
-            "label": "Upper Lip",
-            "min_value": "0",
-            "max_value": "30",
-            "default": "2",
-            "step": 1,
-            "parentToggle": "DFLXSegEnableToggle & XSegMouthEnableToggle",
-            "requiredToggleValue": True,
-            "help": "Grow Upper Lip Region (uses Faceparser on swap)",
-        },
-        "XsegLowerLipParserSlider": {
-            "level": 3,
-            "label": "Lower Lip",
-            "min_value": "0",
-            "max_value": "30",
-            "default": "10",
-            "step": 1,
-            "parentToggle": "DFLXSegEnableToggle & XSegMouthEnableToggle",
-            "requiredToggleValue": True,
-            "help": "Grow Lower Lip Region (uses Faceparser on swap)",
-        },
-        "ClipEnableToggle": {
-            "level": 1,
-            "label": "Text Masking",
-            "default": False,
-            "help": "Use descriptions to identify objects that will be present in the final swapped image.",
-            "exec_function": control_actions.handle_face_mask_state_change,
-            "exec_function_args": ["ClipEnableToggle"],
-        },
-        "ClipText": {
-            "level": 2,
-            "label": "Text Masking Entry",
-            "min_value": "0",
-            "max_value": "1000",
-            "default": "",
-            "width": 130,
-            "parentToggle": "ClipEnableToggle",
-            "requiredToggleValue": True,
-            "help": "To use, type a word(s) in the box separated by commas and press <enter>.",
-        },
-        "ClipAmountSlider": {
-            "level": 2,
-            "label": "Amount",
-            "min_value": "0",
-            "max_value": "100",
-            "default": "50",
-            "step": 1,
-            "parentToggle": "ClipEnableToggle",
-            "requiredToggleValue": True,
-            "help": "Increase to strengthen the effect.",
-        },
     },
-    "Original Face Parsers": {
+    "Original Face": {
         "MouthParserStretchToggle": {
             "level": 1,
-            "label": "Mouth Fit & Align",
+            "label": "Original Mouth",
             "default": False,
-            "help": "Repositions and scales the original mouth to fit the swap without distorting its shape. Can be used independently of Face Parser.",
+            "help": (
+                "Adjusts the original mouth to fit the donor face.\n"
+                "Repositions and scales it while preserving its shape.\n"
+                "💡 Recommended ON"
+            ),
         },
         "MouthParserStretchOriginalToggle": {
             "level": 2,
@@ -659,42 +707,7 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "default": False,
             "parentToggle": "MouthParserStretchToggle",
             "requiredToggleValue": True,
-            "help": "Uses the Original Mouth for the Fit & Align.",
-        },
-        "MouthOriginalCavityBlurSlider": {
-            "level": 3,
-            "label": "Cavity Blur Amount",
-            "min_value": "0",
-            "max_value": "50",
-            "default": "15",
-            "step": 1,
-            "parentToggle": "MouthParserStretchToggle & MouthParserStretchOriginalToggle",
-            "requiredToggleValue": True,
-            "help": "Adjusts the blur radius for the artificial mouth cavity background. High values destroy fake teeth structures completely.",
-        },
-        "MouthOriginalCavityDarkenDecimalSlider": {
-            "level": 3,
-            "label": "Cavity Shadow (Gamma)",
-            "min_value": "0.10",
-            "max_value": "5.00",
-            "default": "1.30",
-            "decimals": 2,
-            "step": 0.10,
-            "parentToggle": "MouthParserStretchToggle & MouthParserStretchOriginalToggle",
-            "requiredToggleValue": True,
-            "help": "Adjusts the depth of the mouth cavity shadow. Higher values create deeper shadows while preserving natural red/pink flesh tones. 1.0 means no darkening.",
-        },
-        "MouthOriginalCavityBlendingDecimalSlider": {
-            "level": 3,
-            "label": "Original Cavity Blending",
-            "min_value": "0.00",
-            "max_value": "1.00",
-            "default": "0.00",
-            "decimals": 2,
-            "step": 0.05,
-            "parentToggle": "MouthParserStretchToggle & MouthParserStretchOriginalToggle",
-            "requiredToggleValue": True,
-            "help": "Controls the alpha blending between the artificial cavity shadow and the original aligned mouth. 0.0 applies pure artificial darkness, while 1.0 fully restores the original inner mouth textures and teeth.",
+            "help": "Uses the original mouth for fit & align.",
         },
         "RestoreTongueToggle": {
             "level": 3,
@@ -704,29 +717,20 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "requiredToggleValue": True,
             "help": "Restores the tongue and fits it. Can falsely mix the lips in.",
         },
-        "TongueBlurDecimalSlider": {
-            "level": 4,
-            "label": "Tongue Edge Blur",
-            "min_value": "0.00",
-            "max_value": "1.00",
-            "default": "0.35",
-            "decimals": 2,
-            "step": 0.01,
-            "parentToggle": "MouthParserStretchToggle & MouthParserStretchOriginalToggle & RestoreTongueToggle",
-            "requiredToggleValue": True,
-            "help": "Adjusts the blur amount for the tongue edges. Higher values create a more blurred transition.",
-        },
         "MouthParserStretchAfterToggle": {
             "level": 2,
-            "label": "Paste After Restorer",
+            "label": "After Restorer",
             "default": False,
             "parentToggle": "MouthParserStretchToggle",
             "requiredToggleValue": True,
-            "help": "Paste the Mouth Mask after the Restorers.",
+            "help": (
+                "Place the mouth mask after the restorers.\n"
+                "💡 Recommended ON"
+            ),
         },
         "MouthParserStretchSharpenDecimalSlider": {
             "level": 2,
-            "label": "Smart Sharpen (USM)",
+            "label": "Teeth Sharpen",
             "min_value": "0.00",
             "max_value": "5.00",
             "default": "0.00",
@@ -734,25 +738,30 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 0.10,
             "parentToggle": "MouthParserStretchToggle",
             "requiredToggleValue": True,
-            "help": "Applies Edge-Aware Unsharp Masking to the mouth. Enhances teeth and lip edges without adding noise to smooth skin.",
+            "help": "Applies sharpness to the teeth and lip edges.",
         },
         "MouthParserStretchDecimalSlider": {
             "level": 2,
-            "label": "Mouth Zoom",
+            "label": "Teeth Scale",
             "min_value": "0.90",
             "max_value": "1.20",
-            "default": "1.05",
+            "default": "1.00",
             "decimals": 2,
             "step": 0.01,
             "parentToggle": "MouthParserStretchToggle",
             "requiredToggleValue": True,
-            "help": "Mouth Zoom slider.",
+            "help": "Control the size of teeth inside the mouth.",
         },
         "FaceParserEnableToggle": {
             "level": 1,
-            "label": "Face Parser Mask",
+            "label": "Original Face",
             "default": False,
-            "help": "Allow the unprocessed background from the orginal image to show in the final swap.",
+            "help": (
+                "Mask parts of the original face so they don't get swapped.\n"
+                "In general all the options under this category will remove donor identity.\n"
+                "💡 Set up 'Upper lip' and 'Lower lip' ~3 both and you have an instant mouth mask\n"
+                "  for problematic angles/occlussions."
+            ),
             "exec_function": control_actions.handle_face_mask_state_change,
             "exec_function_args": ["FaceParserEnableToggle"],
         },
@@ -766,33 +775,14 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
         },
         "MouthParserInsideToggle": {
             "level": 2,
-            "label": "Mouth Inside toggle",
+            "label": "Mask Mouth Interior",
             "default": True,
             "parentToggle": "FaceParserEnableToggle",
             "requiredToggleValue": True,
-            "help": "Keep the parse inside the mouth (value over 1 will slowly overlap the swapped mouth).",
-        },
-        "BackgroundParserSlider": {
-            "level": 2,
-            "label": "Background",
-            "min_value": "-50",
-            "max_value": "50",
-            "default": "0",
-            "step": 1,
-            "parentToggle": "FaceParserEnableToggle",
-            "requiredToggleValue": True,
-            "help": "Negative/Positive values shrink and grow the mask.",
-        },
-        "FaceParserSlider": {
-            "level": 2,
-            "label": "Face",
-            "min_value": "0",
-            "max_value": "30",
-            "default": "0",
-            "step": 1,
-            "parentToggle": "FaceParserEnableToggle",
-            "requiredToggleValue": True,
-            "help": "Adjust the size of the Mask. Mast the entire face.",
+            "help": (
+                "Keeps the original mouth interior.\n"
+                "Helps prevent it from overlapping the donor lips."
+            ),
         },
         "LeftEyebrowParserSlider": {
             "level": 2,
@@ -803,7 +793,10 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 1,
             "parentToggle": "FaceParserEnableToggle",
             "requiredToggleValue": True,
-            "help": "Adjust the size of the Mask. Mast the left eyebrow.",
+            "help": (
+                "Adjust the size of the left eyebrow mask.\n"
+                "ℹ  For use on very rare occasions."
+            ),
         },
         "RightEyebrowParserSlider": {
             "level": 2,
@@ -814,7 +807,10 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 1,
             "parentToggle": "FaceParserEnableToggle",
             "requiredToggleValue": True,
-            "help": "Adjust the size of the Mask. Mast the right eyebrow.",
+            "help": (
+                "Adjust the size of the right eyebrow mask.\n"
+                "ℹ  For use on very rare occasions."
+            ),
         },
         "LeftEyeParserSlider": {
             "level": 2,
@@ -825,7 +821,10 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 1,
             "parentToggle": "FaceParserEnableToggle",
             "requiredToggleValue": True,
-            "help": "Adjust the size of the Mask. Mast the left eye.",
+            "help": (
+                "Adjust the size of the left eye mask.\n"
+                "ℹ  For use on very rare occasions."
+            ),
         },
         "RightEyeParserSlider": {
             "level": 2,
@@ -836,7 +835,10 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 1,
             "parentToggle": "FaceParserEnableToggle",
             "requiredToggleValue": True,
-            "help": "Adjust the size of the Mask. Mast the right eye.",
+            "help": (
+                "Adjust the size of the right eye mask.\n"
+                "ℹ  For use on very rare occasions."
+            ),
         },
         "EyeGlassesParserSlider": {
             "level": 2,
@@ -847,7 +849,10 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 1,
             "parentToggle": "FaceParserEnableToggle",
             "requiredToggleValue": True,
-            "help": "Adjust the size of the Mask. Mast the eyeglasses.",
+            "help": (
+                "Adjust the size of the eyeglasses mask.\n"
+                "ℹ  For use on very rare occasions."
+            ),
         },
         "NoseParserSlider": {
             "level": 2,
@@ -858,18 +863,24 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 1,
             "parentToggle": "FaceParserEnableToggle",
             "requiredToggleValue": True,
-            "help": "Adjust the size of the Mask. Mast the nose.",
+            "help": (
+                "Adjust the size of the nose mask.\n"
+                "ℹ  For use on very rare occasions."
+            ),
         },
         "MouthParserSlider": {
             "level": 2,
-            "label": "Mouth",
+            "label": "Mouth Inside",
             "min_value": "0",
             "max_value": "30",
             "default": "0",
             "step": 1,
             "parentToggle": "FaceParserEnableToggle",
             "requiredToggleValue": True,
-            "help": "Adjust the size of the Mask. Mast the inside of the mouth, including the tongue.",
+            "help": (
+                "Adjust the size of the mask of the inside of the mouth, including the tongue.\n"
+                "ℹ  For use on very rare occasions."
+            ),
         },
         "UpperLipParserSlider": {
             "level": 2,
@@ -880,7 +891,11 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 1,
             "parentToggle": "FaceParserEnableToggle",
             "requiredToggleValue": True,
-            "help": "Adjust the size of the Mask. Mast the upper lip.",
+            "help": (
+                "Adjust the size of the upper lip mask.\n"
+                "ℹ  For use on very rare occasions.\n"
+                "💡 Set this to 3~5 to get original mouth"
+            ),
         },
         "LowerLipParserSlider": {
             "level": 2,
@@ -891,68 +906,64 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 1,
             "parentToggle": "FaceParserEnableToggle",
             "requiredToggleValue": True,
-            "help": "Adjust the size of the Mask. Mast the lower lip.",
+            "help": (
+                "Adjust the size of the lower lip mask.\n"
+                "ℹ  For use on very rare occasions.\n"
+                "💡 Set this to 3~5 to get original mouth"
+            ),
         },
         "NeckParserSlider": {
             "level": 2,
-            "label": "Neck",
+            "label": "Chin+Jaw Edge",
             "min_value": "0",
             "max_value": "30",
             "default": "0",
             "step": 1,
             "parentToggle": "FaceParserEnableToggle",
             "requiredToggleValue": True,
-            "help": "Adjust the size of the Mask. Mast the neck.",
-        },
-        "HairParserSlider": {
-            "level": 2,
-            "label": "Hair",
-            "min_value": "0",
-            "max_value": "30",
-            "default": "0",
-            "step": 1,
-            "parentToggle": "FaceParserEnableToggle",
-            "requiredToggleValue": True,
-            "help": "Adjust the size of the Mask. Mast the hair.",
-        },
-        "BackgroundBlurParserSlider": {
-            "level": 2,
-            "label": "Background Blur",
-            "min_value": "0",
-            "max_value": "100",
-            "default": "5",
-            "step": 1,
-            "parentToggle": "FaceParserEnableToggle",
-            "requiredToggleValue": True,
-            "help": "Blend the value for Background Parser",
+            "help": (
+                "Adjust the size of the mask of the edge of the jaw and chin.\n"
+                "ℹ  For use on very rare occasions."
+            ),
         },
         "FaceBlurParserSlider": {
             "level": 2,
-            "label": "Face Blur",
+            "label": "Mouth Mask Blur",
             "min_value": "0",
             "max_value": "100",
-            "default": "5",
+            "default": "18",
             "step": 1,
             "parentToggle": "FaceParserEnableToggle",
             "requiredToggleValue": True,
-            "help": "Blend the value for Face Parser",
+            "help": (
+                "Blending of the original mouth edges with the donor face.\n"
+                "ℹ  For use on very rare occasions."
+            ),
         },
         "FaceParserBlendSlider": {
             "level": 2,
-            "label": "Face Blend",
+            "label": "Mouth Blend",
             "min_value": "0",
             "max_value": "100",
             "default": "0",
             "step": 1,
             "parentToggle": "FaceParserEnableToggle",
             "requiredToggleValue": True,
-            "help": "Blend the value for Face Parser",
+            "help": (
+                "More = donor mouth.\n"
+                "Less = original mouth.\n"
+                "ℹ  For use on very rare occasions."
+            ),
         },
         "RestoreEyesEnableToggle": {
             "level": 1,
-            "label": "Restore Eyes",
+            "label": "Original Eyes",
             "default": False,
-            "help": "Restore eyes from the original face.",
+            "help": (
+                "Controls whether the original eyes or the donor eyes will prevail in the image.\n"
+                "ℹ Eyes are very important for identity preservation of the donor face.\n"
+                "  If identity preservation is important, it is not a good idea to use these settings."
+            ),
         },
         "RestoreEyesBlendAmountSlider": {
             "level": 2,
@@ -963,11 +974,14 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 1,
             "parentToggle": "RestoreEyesEnableToggle",
             "requiredToggleValue": True,
-            "help": "Increase this to show more of the swapped eyes. Decrease it to show more of the original eyes.",
+            "help": (
+                "Increase this to show more of the donor eyes. Decrease it to show more of the original eyes.\n"
+                "💡 Tunning to 100 is like turning 'Original Eyes' OFF"
+            ),
         },
         "RestoreEyesSizeFactorDecimalSlider": {
             "level": 2,
-            "label": "Eyes Size Factor",
+            "label": "Eye Mask Size",
             "min_value": "2.0",
             "max_value": "4.0",
             "default": "3.0",
@@ -975,22 +989,28 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 0.5,
             "parentToggle": "RestoreEyesEnableToggle",
             "requiredToggleValue": True,
-            "help": "Reduce this when swapping faces zoomed out of the frame.",
+            "help": (
+                "Adjusts the size of the original eye recovery area.\n"
+                "Use a lower value when the face appears zoomed out."
+            ),
         },
         "RestoreEyesFeatherBlendSlider": {
             "level": 2,
-            "label": "Eyes Feather Blend",
+            "label": "Eye Mask Blend",
             "min_value": "1",
             "max_value": "100",
             "default": "10",
             "step": 1,
             "parentToggle": "RestoreEyesEnableToggle",
             "requiredToggleValue": True,
-            "help": "Adjust the blending of eyes border. Increase this to show more of the original eyes. Decrease this to show more of the swapped eyes.",
+            "help": (
+                "Controls the blend between the original and donor eyes.\n"
+                "Increase to show more original eyes, or decrease to show more of the donor eyes."
+            ),
         },
         "RestoreXEyesRadiusFactorDecimalSlider": {
             "level": 2,
-            "label": "X Eyes Radius Factor",
+            "label": "Eye Mask Width",
             "min_value": "0.3",
             "max_value": "3.0",
             "default": "1.0",
@@ -998,11 +1018,14 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 0.1,
             "parentToggle": "RestoreEyesEnableToggle",
             "requiredToggleValue": True,
-            "help": "These parameters determine the shape of the mask. If both are equal to 1.0, the mask will be circular. If either one is greater or less than 1.0, the mask will become oval, stretching or shrinking along the corresponding direction.",
+            "help": (
+                "Adjusts the horizontal size of the eye mask.\n"
+                "Increase to make it wider, or decrease to make it narrower."
+            ),  
         },
         "RestoreYEyesRadiusFactorDecimalSlider": {
             "level": 2,
-            "label": "Y Eyes Radius Factor",
+            "label": "Eye Mask Height",
             "min_value": "0.3",
             "max_value": "3.0",
             "default": "1.0",
@@ -1010,136 +1033,50 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 0.1,
             "parentToggle": "RestoreEyesEnableToggle",
             "requiredToggleValue": True,
-            "help": "These parameters determine the shape of the mask. If both are equal to 1.0, the mask will be circular. If either one is greater or less than 1.0, the mask will become oval, stretching or shrinking along the corresponding direction.",
+            "help": "Adjusts the vertical size of the eye mask. Increase to make the mask taller, or decrease to make it shorter.",
         },
         "RestoreXEyesOffsetSlider": {
             "level": 2,
-            "label": "X Eyes Offset",
+            "label": "Eye Mask Horizontal Position",
             "min_value": "-300",
             "max_value": "300",
             "default": "0",
             "step": 1,
             "parentToggle": "RestoreEyesEnableToggle",
             "requiredToggleValue": True,
-            "help": "Moves the Eyes Mask on the X Axis.",
+            "help": (
+                "Moves the eye mask left or right.\n"
+                "Increase to move it right, or decrease to move it left."
+            ),
         },
         "RestoreYEyesOffsetSlider": {
             "level": 2,
-            "label": "Y Eyes Offset",
+            "label": "Eye Mask Vertical Position",
             "min_value": "-300",
             "max_value": "300",
             "default": "0",
             "step": 1,
             "parentToggle": "RestoreEyesEnableToggle",
             "requiredToggleValue": True,
-            "help": "Moves the Eyes Mask on the Y Axis.",
+            "help": (
+                "Moves the eye mask up or down.\n"
+                "Increase to move it down, or decrease to move it up."
+            ),
         },
         "RestoreEyesSpacingOffsetSlider": {
             "level": 2,
-            "label": "Eyes Spacing Offset",
+            "label": "Eyes Mask Spacing",
             "min_value": "-200",
             "max_value": "200",
             "default": "0",
             "step": 1,
             "parentToggle": "RestoreEyesEnableToggle",
             "requiredToggleValue": True,
-            "help": "Change the Eyes Spacing distance.",
-        },
-        "RestoreMouthEnableToggle": {
-            "level": 1,
-            "label": "Restore Mouth",
-            "default": False,
-            "help": "Restore mouth from the original face.",
-        },
-        "RestoreMouthBlendAmountSlider": {
-            "level": 2,
-            "label": "Mouth Blend Amount",
-            "min_value": "1",
-            "max_value": "100",
-            "default": "50",
-            "step": 1,
-            "parentToggle": "RestoreMouthEnableToggle",
-            "requiredToggleValue": True,
-            "help": "Increase this to show more of the swapped Mouth. Decrease it to show more of the original Mouth.",
-        },
-        "RestoreMouthSizeFactorSlider": {
-            "level": 2,
-            "label": "Mouth Size Factor",
-            "min_value": "5",
-            "max_value": "60",
-            "default": "25",
-            "step": 5,
-            "parentToggle": "RestoreMouthEnableToggle",
-            "requiredToggleValue": True,
-            "help": "Increase this when swapping faces zoomed out of the frame.",
-        },
-        "RestoreMouthFeatherBlendSlider": {
-            "level": 2,
-            "label": "Mouth Feather Blend",
-            "min_value": "1",
-            "max_value": "100",
-            "default": "10",
-            "step": 1,
-            "parentToggle": "RestoreMouthEnableToggle",
-            "requiredToggleValue": True,
-            "help": "Adjust the border of Mouth blending. Increase this to show more of the original Mouth. Decrease this to show more of the swapped Mouth.",
-        },
-        "RestoreXMouthRadiusFactorDecimalSlider": {
-            "level": 2,
-            "label": "X Mouth Radius Factor",
-            "min_value": "0.3",
-            "max_value": "3.0",
-            "default": "1.0",
-            "decimals": 1,
-            "step": 0.1,
-            "parentToggle": "RestoreMouthEnableToggle",
-            "requiredToggleValue": True,
-            "help": "These parameters determine the shape of the mask. If both are equal to 1.0, the mask will be circular. If either one is greater or less than 1.0, the mask will become oval, stretching or shrinking along the corresponding direction.",
-        },
-        "RestoreYMouthRadiusFactorDecimalSlider": {
-            "level": 2,
-            "label": "Y Mouth Radius Factor",
-            "min_value": "0.3",
-            "max_value": "3.0",
-            "default": "1.0",
-            "decimals": 1,
-            "step": 0.1,
-            "parentToggle": "RestoreMouthEnableToggle",
-            "requiredToggleValue": True,
-            "help": "These parameters determine the shape of the mask. If both are equal to 1.0, the mask will be circular. If either one is greater or less than 1.0, the mask will become oval, stretching or shrinking along the corresponding direction.",
-        },
-        "RestoreXMouthOffsetSlider": {
-            "level": 2,
-            "label": "X Mouth Offset",
-            "min_value": "-300",
-            "max_value": "300",
-            "default": "0",
-            "step": 1,
-            "parentToggle": "RestoreMouthEnableToggle",
-            "requiredToggleValue": True,
-            "help": "Moves the Mouth Mask on the X Axis.",
-        },
-        "RestoreYMouthOffsetSlider": {
-            "level": 2,
-            "label": "Y Mouth Offset",
-            "min_value": "-300",
-            "max_value": "300",
-            "default": "0",
-            "step": 1,
-            "parentToggle": "RestoreMouthEnableToggle",
-            "requiredToggleValue": True,
-            "help": "Moves the Mouth Mask on the Y Axis.",
-        },
-        "RestoreEyesMouthBlurSlider": {
-            "level": 1,
-            "label": "Eyes/Mouth Blur",
-            "min_value": "0",
-            "max_value": "50",
-            "default": "0",
-            "step": 1,
-            "parentToggle": "RestoreEyesEnableToggle | RestoreMouthEnableToggle",
-            "requiredToggleValue": True,
-            "help": "Adjust the blur of mask border.",
+            "help": (
+                "ℹ It will NOT move the eyes.\n"
+                "Adjusts the mask horizontal distance between the two eyes.\n"
+                "Increase to move the masks of the eyes farther apart, or decrease to bring them closer together."
+            ),
         },
     },
     "Textures and colors": {
@@ -1147,7 +1084,13 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "level": 1,
             "label": "Differencing",
             "default": False,
-            "help": "Diffing between swap and original. advanced diffing model, which weights the difference between pixel.",
+            "help": (
+                "The Differencing section controls how the software compares the donor face\n"
+                "with the original face and uses that difference to create a mask.\n"
+                "That mask determines how much of the donor result versus the original image is blended in different areas.\n"
+                "💡 Turn this ON to get a more realistic swap preserving lights and shadows better.\n"
+                "  You can use the defaults and forget about these or tamper with them."
+            ),
         },
         "DifferencingLowerLimitThreshSlider": {
             "level": 2,
@@ -1208,7 +1151,12 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "level": 1,
             "label": "Transfer Texture",
             "default": False,
-            "help": "Enable Texture Transfer",
+            "help": (
+                "Once enabled, the three settings below control the amount and appearance\n" 
+                "of the original face texture BEFORE it is transferred to the donor face.\n"
+                "💡 The key distinction: Texture Strength determines how much texture is transferred.\n"
+                "  Gamma and Contrast determine what the original texture looks like before it is transferred."
+            ),
         },
         "TransferTextureModeEnableToggle": {
             "level": 2,
@@ -1216,7 +1164,11 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "default": False,
             "parentToggle": "TransferTextureEnableToggle",
             "requiredToggleValue": True,
-            "help": "Different values for gradient magnitude calculation, sometimes better but sometimes too much stripes in face",
+            "help": (
+                "Mode 2 changes how the texture-transfer process calculates gradient magnitude.\n"
+                "It is an alternative calculation method, not a strength adjustment.\n"
+                "⚠ Potential downside: It can create visible stripes on the face."
+            ),
         },
         "TransferTextureBlendAmountSlider": {
             "level": 2,
@@ -1227,11 +1179,15 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 1,
             "parentToggle": "TransferTextureEnableToggle",
             "requiredToggleValue": True,
-            "help": "Define how strong texture Transfer is applied",
+            "help": (
+                "Controls how strongly the texture transfer is applied.\n"
+                "💡 Increase if the donor face looks too smooth or lacks skin detail.\n"
+                "  Decrease if the transferred texture looks excessive, rough, or unnatural."
+            ),
         },
         "TransferTexturePreGammaDecimalSlider": {
             "level": 2,
-            "label": "Texture Gamma adjust",
+            "label": "Texture Gamma Adjust",
             "min_value": "0.00",
             "max_value": "2.00",
             "default": "1.00",
@@ -1239,11 +1195,15 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 0.05,
             "parentToggle": "TransferTextureEnableToggle",
             "requiredToggleValue": True,
-            "help": "adjusting can sometimes be good. Gamma adjust of original Face for Texture Transfer",
+            "help": (
+                "Adjusts the gamma of the original face before texture transfer.\n"
+                "💡 Try adjusting it if the original face's texture is too dark or too bright.\n"
+                "  Be aware that extreme values can make details disappear in shadows or highlights.\n"
+            ),
         },
         "TransferTexturePreContrastDecimalSlider": {
             "level": 2,
-            "label": "Texture Contrast adjust",
+            "label": "Texture Contrast Adjust",
             "min_value": "0.00",
             "max_value": "2.00",
             "default": "1.00",
@@ -1251,7 +1211,11 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 0.05,
             "parentToggle": "TransferTextureEnableToggle",
             "requiredToggleValue": True,
-            "help": "adjusting can sometimes be good. Contrast adjust of original Face for Texture Transfer",
+            "help": (
+                "Adjusts the contrast of the original face before texture transfer.\n"
+                "💡 Increase it if skin texture looks flat.\n"
+                "  Decrease it if pores, wrinkles, or other details look too harsh.\n"
+            ),
         },
         "TransferTextureClaheEnableToggle": {
             "level": 2,
@@ -1259,7 +1223,12 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "default": False,
             "parentToggle": "TransferTextureEnableToggle",
             "requiredToggleValue": True,
-            "help": "for some extra wums. (Contrast Limited Adaptive Histogram Equalization). enhancing local contrast while preventing noise overamplification. handle with care, changes color dynamics.",
+            "help": (
+                "CLAHE stands for Contrast Limited Adaptive Histogram Equalization.\n"
+                "It is an image-processing technique that increases local contrast\n" 
+                "making fine details and texture more visible without boosting contrast\n"
+                "across the entire image uniformly."
+            ),
         },
         "TransferTextureClipLimitDecimalSlider": {
             "level": 3,
@@ -1271,7 +1240,7 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 0.1,
             "parentToggle": "TransferTextureEnableToggle & TransferTextureClaheEnableToggle",
             "requiredToggleValue": True,
-            "help": "",
+            "help": "The clip limit restricts how strongly local contrast is amplified, helping prevent noise from becoming excessively visible.",
         },
         "TransferTextureAlphaClaheDecimalSlider": {
             "level": 3,
@@ -1283,7 +1252,7 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 0.05,
             "parentToggle": "TransferTextureEnableToggle & TransferTextureClaheEnableToggle",
             "requiredToggleValue": True,
-            "help": "lower blend for additional texture strength without making colors too extreme",
+            "help": "A lower blend gives additional texture strength without making colors too extreme",
         },
         "ExcludeOriginalVGGMaskEnableToggle": {
             "level": 2,
@@ -1291,7 +1260,10 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "default": False,
             "parentToggle": "TransferTextureEnableToggle",
             "requiredToggleValue": True,
-            "help": "Original Exclude Mask with VGG Model (without lower limit / upper limit / strenght  manipulation)",
+            "help": (
+                "Original Exclude Mask with VGG Model\n"
+                "💡 Turn this ON or you will get a 'sticker pasted over the face' effect on the donor face."
+            ),
         },
         "TextureUpperLimitSlider": {
             "level": 3,
@@ -1323,14 +1295,6 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "requiredToggleValue": True,
             "help": "Exclude Mask with VGG Model and lower limit / upper limit / strenght",
         },
-        #'ExcludeVGGMaskSmoothEnableToggle': {
-        #    'level': 3,
-        #    'label': 'VGG Mask Smooth Mode',
-        #    'default': False,
-        #    'parentToggle': 'TransferTextureEnableToggle & ExcludeOriginalVGGMaskEnableToggle',
-        #    'requiredToggleValue': True,
-        #    'help': '.'
-        # },
         "VGGMaskThresholdSlider": {
             "level": 3,
             "label": "Threshold",
@@ -1342,35 +1306,16 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "requiredToggleValue": True,
             "help": 'Defines Limit for vgg transfer mask. Check "View Face Mask" with "mask show -> texture" to see effect.',
         },
-        #'VGGMaskSoftnessSlider': {
-        #    'level': 3,
-        #    'label': 'Softness',
-        #    'min_value': '0',
-        #    'max_value': '100',
-        #    'default': '50',
-        #    'step': 1,
-        #    'parentToggle': 'TransferTextureEnableToggle & ExcludeOriginalVGGMaskEnableToggle & ExcludeVGGMaskEnableToggle',
-        #    'requiredToggleValue': True,
-        #    'help': 'Defines upper Limit for transfer mask. Check "View Face Mask" with "mask show -> texture" to see effect.'
-        # },
-        #'VGGMaskGammaSlider': {
-        #    'level': 3,
-        #    'label': 'Gamma',
-        #    'min_value': '0',
-        #    'max_value': '100',
-        #    'default': '0',
-        #    'step': 1,
-        #    'parentToggle': 'TransferTextureEnableToggle & ExcludeOriginalVGGMaskEnableToggle & ExcludeVGGMaskEnableToggle',
-        #    'requiredToggleValue': True,
-        #    'help': 'Defines the strenght of parts under "Face Features Lower Limit" in transfer mask. Check "View Face Mask" with "mask show -> texture" to see effect.'
-        # },
         "ExcludeMaskEnableToggle": {
             "level": 2,
             "label": "Mask Features Exclude",
             "default": False,
             "parentToggle": "TransferTextureEnableToggle",
             "requiredToggleValue": True,
-            "help": "Exclude Faceparts from Texture Transfere and uses the original Swap there. Combineable with VGG Mask",
+            "help": (
+                "Exclude faceparts from texture transfers and uses the original swap there. Combineable with vgg mask \n"
+                "💡 Recommended turning this ON to avoid losing the donor face identity"
+            ),
         },
         "FaceParserTextureSlider": {
             "level": 3,
@@ -1381,7 +1326,10 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 1,
             "parentToggle": "TransferTextureEnableToggle & ExcludeMaskEnableToggle",
             "requiredToggleValue": True,
-            "help": "Blend amount of rest of Face (without features)",
+            "help": (
+                "Blend amount of rest of face (without features) \n"
+                "💡 Recommended setting this at default (0) to avoid losing the donor face identity"
+            ),
         },
         "FaceParserBlendTextureSlider": {
             "level": 3,
@@ -1392,7 +1340,10 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 1,
             "parentToggle": "TransferTextureEnableToggle & ExcludeMaskEnableToggle",
             "requiredToggleValue": True,
-            "help": "Blend Amount of Excluded Feature Areas",
+            "help": (
+                "Blend Amount of Excluded Feature Areas \n"
+                "💡 Recommended setting this at default (0) to avoid losing the donor face identity"
+            ),
         },
         "EyebrowParserTextureSlider": {
             "level": 3,
@@ -1403,7 +1354,7 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 1,
             "parentToggle": "TransferTextureEnableToggle & ExcludeMaskEnableToggle",
             "requiredToggleValue": True,
-            "help": "Exclude Faceparts (Eyes, Eyebrows, Nose, Mouth, Lips, Neck), 0=whole face is used, 1= Parts not included, 1+ = increase Parts size. Most of the time should be 1/1+. try 0 on low quality/artefacted targets",
+            "help": "💡 Recommended setting this high (20) to avoid losing the donor face identity",
         },
         "EyeParserTextureSlider": {
             "level": 3,
@@ -1414,7 +1365,7 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 1,
             "parentToggle": "TransferTextureEnableToggle & ExcludeMaskEnableToggle",
             "requiredToggleValue": True,
-            "help": "Exclude Faceparts (Eyes, Eyebrows, Nose, Mouth, Lips, Neck), 0=whole face is used, 1= Parts not included, 1+ = increase Parts size. Most of the time should be 1/1+. try 0 on low quality/artefacted targets",
+            "help": "💡 Recommended setting this high (20) to avoid losing the donor face identity",
         },
         "NoseParserTextureSlider": {
             "level": 3,
@@ -1425,7 +1376,7 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 1,
             "parentToggle": "TransferTextureEnableToggle & ExcludeMaskEnableToggle",
             "requiredToggleValue": True,
-            "help": "Exclude Faceparts (Eyes, Eyebrows, Nose, Mouth, Lips, Neck), 0=whole face is used, 1= Parts not included, 1+ = increase Parts size. Most of the time should be 1/1+. try 0 on low quality/artefacted targets",
+            "help": "💡 Recommended setting this high (20) to avoid losing the donor face identity",
         },
         "MouthParserTextureSlider": {
             "level": 3,
@@ -1436,7 +1387,7 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 1,
             "parentToggle": "TransferTextureEnableToggle & ExcludeMaskEnableToggle",
             "requiredToggleValue": True,
-            "help": "Exclude Faceparts (Eyes, Eyebrows, Nose, Mouth, Lips, Neck), 0=whole face is used, 1= Parts not included, 1+ = increase Parts size. Most of the time should be 1/1+. try 0 on low quality/artefacted targets",
+            "help": "💡 Recommended setting this high (20) to avoid losing the donor face identity",
         },
         "NeckParserTextureSlider": {
             "level": 3,
@@ -1447,7 +1398,7 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 1,
             "parentToggle": "TransferTextureEnableToggle & ExcludeMaskEnableToggle",
             "requiredToggleValue": True,
-            "help": "Exclude Faceparts (Eyes, Eyebrows, Nose, Mouth, Lips, Neck), 0=whole face is used, 1= Parts not included, 1+ = increase Parts size. Most of the time should be 1/1+. try 0 on low quality/artefacted targets",
+            "help": "💡 Recommended leaving this at default 0",
         },
         "FaceParserBlurTextureSlider": {
             "level": 2,
@@ -1466,7 +1417,11 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "default": False,
             "parentToggle": "TransferTextureEnableToggle",
             "requiredToggleValue": True,
-            "help": "Background reduce for Texture Transfer Mask, usefull if xseg > 0",
+            "help": (
+                "The purpose of this cryptic option is to avoid transferring unwanted texture \n"
+                "from areas outside the face. \n"
+                "ℹ  It does NOT remove the background of the image."
+            ),
         },
         "BackgroundParserTextureSlider": {
             "level": 3,
@@ -1477,7 +1432,7 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 1,
             "parentToggle": "TransferTextureEnableToggle & BgExcludeEnableToggle",
             "requiredToggleValue": True,
-            "help": "Background reduce based on XSEG model on original face and faceparser background on swap face",
+            "help": "Background reduce based on XSEG model on original face and faceparser background on donor face",
         },
         "BGExcludeBlurAmountSlider": {
             "level": 3,
@@ -1499,7 +1454,7 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             # which corrupted the bbox passed to _detect_mouth_action_score on the
             # next refresh and broke the auto-mouth state machine on stopped frames.
             "enable_refresh_frame": False,
-            "help": "Enable AutoColor Transfer: 1. Hans Test without mask, 2. Hans Test with mask, 3. DFL Method without mask, 4. DFL Original Method.",
+            "help": "Enable AutoColor Transfer: makes color of the donor face match the target better",
         },
         "AutoColorTransferTypeSelection": {
             "level": 2,
@@ -1516,11 +1471,12 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "requiredToggleValue": True,
             "help": (
                 "Select the AutoColor transfer method type :\n"
-                "Test → CDF Histogram = Exact Cumulative Distribution Function matching in RGB space.\n"
-                "Test_Mask → CDF Histogram (Masked) = Exact CDF matching, bounded by the face mask.\n"
-                "DFL_Test → Reinhard Transfer = Mean/Variance statistical transfer in LAB color space.\n"
-                "DFL_Orig → Reinhard Transfer (Masked) = Mean/Variance transfer in LAB space, ignoring padding.\n"
-                "AdaIN_Statistical → AdaIN (Core Masked) = Adaptive Instance Normalization with soft-mask erosion."
+                "CDF Histogram = Exact Cumulative Distribution Function matching in RGB space.\n"
+                "CDF Histogram (Masked) = Exact CDF matching, bounded by the face mask.\n"
+                "Reinhard Transfer = Mean/Variance statistical transfer in LAB color space.\n"
+                "Reinhard Transfer (Masked) = Mean/Variance transfer in LAB space, ignoring padding.\n"
+                "AdaIN (Core Masked) = Adaptive Instance Normalization with soft-mask erosion.\n"
+                "💡 You better try the one that gives the best results and call it a day."
             ),
         },
         "AutoColorBlendAmountSlider": {
@@ -1542,9 +1498,11 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "requiredToggleValue": True,
             "enable_refresh_frame": False,
             "help": (
-                "Smooths the colour reference of AutoColor over time (EMA) to reduce "
-                "frame-to-frame colour flicker in video. Disable it if you see "
-                "washed-out, clipped or solarized colours."
+                "Smooths the colour reference of AutoColor over time (EMA) to reduce \n"
+                "frame-to-frame color flicker in video. Disable it if you see \n"
+                "washed-out, clipped or solarized colours.\n"
+                "💡 Don't bother too much with this: turn it ON for less flickering on faces colors\n"
+                "   turn OFF if you get solarized faces."
             ),
         },
         "AutoColorTemporalAlphaDecimalSlider": {
@@ -1558,7 +1516,11 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "parentToggle": "AutoColorEnableToggle & AutoColorTemporalEnableToggle",
             "requiredToggleValue": True,
             "enable_refresh_frame": False,
-            "help": "EMA factor. Lower = smoother but slower to follow lighting changes; 1.00 = no smoothing.",
+            "help": (
+                "EMA alpha.\n"
+                "Lower = smoother but slower to react to lighting changes.\n"
+                "1.00 = no smoothing (acts like temporal off)."
+            ),
         },
         "AutoColorTemporalMaxGainDecimalSlider": {
             "level": 3,
@@ -1571,7 +1533,10 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "parentToggle": "AutoColorEnableToggle & AutoColorTemporalEnableToggle",
             "requiredToggleValue": True,
             "enable_refresh_frame": False,
-            "help": "Limits how much the smoothing may stretch/compress contrast of the colour reference. 1.00 = never change contrast.",
+            "help": (
+                "Limits how much the smoothing may stretch/compress contrast of the color reference.\n"
+                "1.00 = never change contrast."
+            ),
         },
         "AutoColorTemporalMaxShiftSlider": {
             "level": 3,
@@ -1595,7 +1560,7 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "parentToggle": "AutoColorEnableToggle & AutoColorTemporalEnableToggle",
             "requiredToggleValue": True,
             "enable_refresh_frame": False,
-            "help": "If the face's average colour jumps by more than this (cut, seek), smoothing history is discarded and restarts from the current frame.",
+            "help": "If the face's average color flickers by more than this, smoothing history is discarded and restarts from the current frame.",
         },
         "EndingColorTransferEnableToggle": {
             "level": 1,
@@ -1623,11 +1588,12 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "requiredToggleValue": True,
             "help": (
                 "Select the Ending AutoColor transfer method type :\n"
-                "Test →	CDF Histogram = Exact Cumulative Distribution Function matching in RGB space.\n"
-                "Test_Mask → CDF Histogram (Masked) = Exact CDF matching, bounded by the face mask.\n"
-                "DFL_Test → Reinhard Transfer = Mean/Variance statistical transfer in LAB color space.\n"
-                "DFL_Orig →	Reinhard Transfer (Masked) = Mean/Variance transfer in LAB space, ignoring padding.\n"
-                "AdaIN_Statistical → AdaIN (Core Masked) = Adaptive Instance Normalization with soft-mask erosion."
+                "CDF Histogram = Exact Cumulative Distribution Function matching in RGB space.\n"
+                "CDF Histogram (Masked) = Exact CDF matching, bounded by the face mask.\n"
+                "Reinhard Transfer = Mean/Variance statistical transfer in LAB color space.\n"
+                "Reinhard Transfer (Masked) = Mean/Variance transfer in LAB space, ignoring padding.\n"
+                "AdaIN_Statistical (Core Masked) = Adaptive Instance Normalization with soft-mask erosion.\n"
+                "💡 You better try the one that gives the best results and call it a day."
             ),
         },
         "EndingColorBlendAmountSlider": {
@@ -1656,7 +1622,7 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 1,
             "parentToggle": "ColorEnableToggle",
             "requiredToggleValue": True,
-            "help": "Red color adjustments",
+            "help": "Red color adjustment",
         },
         "ColorGreenSlider": {
             "level": 2,
@@ -1667,7 +1633,7 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 1,
             "parentToggle": "ColorEnableToggle",
             "requiredToggleValue": True,
-            "help": "Green color adjustments",
+            "help": "Green color adjustment",
         },
         "ColorBlueSlider": {
             "level": 2,
@@ -1678,7 +1644,7 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 1,
             "parentToggle": "ColorEnableToggle",
             "requiredToggleValue": True,
-            "help": "Blue color adjustments",
+            "help": "Blue color adjustment",
         },
         "ColorBrightnessDecimalSlider": {
             "level": 2,
@@ -1702,7 +1668,11 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "decimals": 2,
             "parentToggle": "ColorEnableToggle",
             "requiredToggleValue": True,
-            "help": "Changes the Contrast.",
+            "help": (
+                "Changes the Contrast. \n"
+                "More = solarized effect \n"
+                "Less = gray overlay effect \n"
+            ),
         },
         "ColorSaturationDecimalSlider": {
             "level": 2,
@@ -1726,19 +1696,10 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "decimals": 1,
             "parentToggle": "ColorEnableToggle",
             "requiredToggleValue": True,
-            "help": "Changes the Sharpness.",
-        },
-        "ColorHueDecimalSlider": {
-            "level": 2,
-            "label": "Hue",
-            "min_value": "-0.50",
-            "max_value": "0.50",
-            "default": "0.00",
-            "step": 0.01,
-            "decimals": 2,
-            "parentToggle": "ColorEnableToggle",
-            "requiredToggleValue": True,
-            "help": "Changes the Hue.",
+            "help": ( 
+                "Changes the Sharpness.\n"
+                "VERY subtle effect."
+            ),
         },
         "ColorGammaDecimalSlider": {
             "level": 2,
@@ -1750,7 +1711,11 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "decimals": 2,
             "parentToggle": "ColorEnableToggle",
             "requiredToggleValue": True,
-            "help": "Changes the Gamma.",
+            "help": (
+                "Changes the Gamma.\n" 
+                "More = Brighter \n"
+                "Less= Darker"
+            ),
         },
     },
     "Face Landmarks Correction": {
@@ -1758,7 +1723,7 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "level": 1,
             "label": "Face Adjustments",
             "default": False,
-            "help": "This is an experimental feature to perform direct adjustments to the face landmarks found by the detector. There is also an option to adjust the scale of the swapped face.",
+            "help": "This feature is to perform direct adjustments to the face landmarks found by the detector.",
         },
         "KpsAutoScaleEnableToggle": {
             "level": 2,
@@ -1773,8 +1738,8 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
                 "sets Keypoints X-Axis, Y-Axis and Scale to the values that best align the \n"
                 "detector keypoints with the real eye, nose and mouth positions.\n"
                 "The manual Keypoints sliders are ignored while this is enabled.\n"
-                "⚠Costs one extra landmark inference per face and frame. Makes recording slightly slower\n"
-                "💡 Better suited for small clips"
+                "⚠Costs one extra landmark inference per face and frame. Makes recording slightly slower.\n"
+                "💡 Better suited for small clips."
             ),
             },
         "KpsXSlider": {
@@ -1825,7 +1790,12 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "level": 1,
             "label": "5 - Keypoints Adjustments",
             "default": False,
-            "help": "This is an experimental feature to perform direct adjustments to the position of face landmarks found by the detector.",
+            "help": (
+                "These features let you perform individual adjustments \n" 
+                "to the position of face landmarks found by the detector.\n"
+                "💡 This feature is trial and error. Generally you will not need it \n"
+                "   and will not react always in the same way. \n"
+            ),
         },
         "EyeLeftXAmountSlider": {
             "level": 2,
@@ -1938,12 +1908,16 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "help": "Shifts the mouth Right detection point up and down.",
         },
     },
-    "Blend Adjustments": {
+    "Ending Adjustments": {
         "FinalBlendAdjEnableToggle": {
             "level": 1,
-            "label": "Final Blend (Whole Face)",
+            "label": "Final Blend (Face Swap Square)",
             "default": False,
-            "help": "Apply a blur to the entire swapped face at the end of the pipeline.",
+            "help": (
+                "Apply a blur to the entire donor face at the end of the pipeline.\n"
+                "💡 Useful when you just can't get the correct blur-blending with \n"
+                "   traditional methods (like turning off restorers, or using restorer's 'Auto Restore')."
+            ),
         },
         "FinalBlendAmountSlider": {
             "level": 2,
@@ -1954,7 +1928,7 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 1,
             "parentToggle": "FinalBlendAdjEnableToggle",
             "requiredToggleValue": True,
-            "help": "Adjust the overall final blur value applied to the entire face.",
+            "help": "Adjust the overall final blur value applied only to the donor face square (not the entire face).",
         },
         "FinalBorderBlendEnableToggle": {
             "level": 1,
@@ -1984,19 +1958,24 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
         },
         "ColorNoiseDecimalSlider": {
             "level": 1,
-            "label": "Noise",
+            "label": "ISO Noise Simulation",
             "min_value": "0.00",
             "max_value": "20.00",
             "default": "0.00",
             "step": 1.00,
             "decimals": 2,
-            "help": "Add noise to swapped face.",
+            "help": (
+                "Apply image ISO-like noise to the output.\n"
+                "💡 Useful to blend the swap in amateur images with low exposure.\n"
+                "   Also great for reducing the swap 'wax' effect in noisy images.\n"
+                "   A constant value of ~7 is recommended."
+            ),
         },
         "JPEGCompressionEnableToggle": {
             "level": 1,
-            "label": "JPEG Compression",
+            "label": "JPEG Compression Simulation",
             "default": False,
-            "help": "Apply JPEG Compression to the swapped face to make output more realistic",
+            "help": "Apply JPEG compression noise to the final image/video",
         },
         "JPEGCompressionAmountSlider": {
             "level": 2,
@@ -2022,9 +2001,9 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
         },
         "BlockShiftEnableToggle": {
             "level": 1,
-            "label": "MPEG Compression",
+            "label": "MPEG Compression Simulator",
             "default": False,
-            "help": "Apply MPEG Compression like Block Shift Effect",
+            "help": "Apply MPEG compression noise to the final image/video",
         },
         "BlockShiftAmountSlider": {
             "level": 2,
@@ -2065,7 +2044,10 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "level": 1,
             "label": "Enable Face Re-Aging",
             "default": False,
-            "help": "Apply age transformation to the assigned input (source) face before swapping. Use 'Apply' to re-compute embeddings and KV maps after adjusting the age sliders.",
+            "help": (
+                "Apply age transformation to the source face before swapping.\n"
+                "Use 'Apply' to re-compute embeddings and KV maps after adjusting the age sliders."
+            ),
             "exec_function": control_actions.handle_face_reaging_toggle_change,
         },
         "FaceReagingSourceAgeSlider": {
