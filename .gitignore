@@ -51,3 +51,4 @@ temp_files/
 "crash_logs/" 
 crash_logs/
 extensions/
+input_faces_cache/

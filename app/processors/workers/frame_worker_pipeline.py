@@ -3183,14 +3183,17 @@ class PipelineProcessor:
                 .contiguous()
             )
 
-        if parameters["ColorNoiseDecimalSlider"] > 0:
-            swap = swap.to(torch.float32)
-            noise = (
-                (torch.rand_like(swap, dtype=torch.float32) - 0.5)
-                * 2
-                * parameters["ColorNoiseDecimalSlider"]
+        iso_noise_amount = float(parameters["ColorNoiseDecimalSlider"])
+        iso_noise_chroma = float(parameters.get("ISONoiseChromaSlider", 35))
+        iso_noise_grain = float(parameters.get("ISONoiseGrainDecimalSlider", 0.8))
+
+        # Perspective crops (VR) are pasted back elsewhere, so the noise has to be
+        # added here. In the normal path it is added after the paste-back, at the
+        # resolution of the frame, so the grain size matches the target image.
+        if iso_noise_amount > 0 and is_perspective_crop:
+            swap = self.apply_iso_noise(
+                swap, iso_noise_amount, iso_noise_chroma, iso_noise_grain
             )
-            swap = torch.clamp(swap + noise, 0.0, 255.0)
 
         if is_perspective_crop:
             return t512_mask(swap), t512_mask(swap_mask), None
@@ -3307,11 +3310,18 @@ class PipelineProcessor:
                 align_corners=True,
             ).squeeze(0)
 
-            blended_roi = (
-                (swap_roi + (img[:, py0:py1, px0:px1].float() * (1.0 - swap_mask_roi)))
-                .clamp_(0, 255)
-                .type(torch.uint8)
+            blended_roi_f = swap_roi + (
+                img[:, py0:py1, px0:px1].float() * (1.0 - swap_mask_roi)
             )
+            if iso_noise_amount > 0:
+                blended_roi_f = self.blend_iso_noise(
+                    blended_roi_f,
+                    swap_mask_roi,
+                    iso_noise_amount,
+                    iso_noise_chroma,
+                    iso_noise_grain,
+                )
+            blended_roi = blended_roi_f.clamp_(0, 255).type(torch.uint8)
 
             # The input frame must stay untouched (the caller may still hold it).
             if img.dtype == torch.uint8:
@@ -3338,11 +3348,16 @@ class PipelineProcessor:
                 align_corners=True,
             ).squeeze(0)
 
-            img = (
-                (swap_full + (img.float() * (1.0 - swap_mask_full)))
-                .clamp_(0, 255)
-                .type(torch.uint8)
-            )
+            blended_full_f = swap_full + (img.float() * (1.0 - swap_mask_full))
+            if iso_noise_amount > 0:
+                blended_full_f = self.blend_iso_noise(
+                    blended_full_f,
+                    swap_mask_full,
+                    iso_noise_amount,
+                    iso_noise_chroma,
+                    iso_noise_grain,
+                )
+            img = blended_full_f.clamp_(0, 255).type(torch.uint8)
 
         if parameters.get("AutoMouthShowDebugOutlineToggle", False):
             for _mask_512, _color in [
@@ -3374,6 +3389,82 @@ class PipelineProcessor:
                     )
 
         return img, original_face_512_clone, swap_mask_clone
+
+    @staticmethod
+    def _iso_gauss_blur(noise: torch.Tensor, sigma: float) -> torch.Tensor:
+        """Blur a white-noise tensor (C,H,W) and rescale it back to unit variance."""
+        if sigma < 0.3:
+            return noise
+        radius = max(1, int(math.ceil(sigma * 3.0)))
+        x = torch.arange(-radius, radius + 1, device=noise.device, dtype=torch.float32)
+        k = torch.exp(-(x * x) / (2.0 * sigma * sigma))
+        k = k / k.sum()
+        # std of blurred white noise = sqrt(sum(k^2)) per axis -> compensate
+        gain = 1.0 / (k.pow(2).sum() ** 0.5) ** 2
+        c = noise.shape[0]
+        kh = k.view(1, 1, 1, -1).repeat(c, 1, 1, 1)
+        kv = k.view(1, 1, -1, 1).repeat(c, 1, 1, 1)
+        out = noise.unsqueeze(0)
+        out = F.conv2d(F.pad(out, (radius, radius, 0, 0), mode="reflect"), kh, groups=c)
+        out = F.conv2d(F.pad(out, (0, 0, radius, radius), mode="reflect"), kv, groups=c)
+        return out.squeeze(0) * gain
+
+    @torch.no_grad()
+    def apply_iso_noise(
+        self,
+        img: torch.Tensor,
+        amount: float,
+        chroma_percent: float = 35.0,
+        grain_size: float = 0.8,
+    ) -> torch.Tensor:
+        """Camera-like ISO noise for a (3,H,W) tensor in 0..255. Returns float32 0..255.
+
+        Unlike plain per-channel uniform noise (which looks like colorful TV static):
+          * Gaussian and signal dependent, so shadows are a bit noisier than
+            highlights, as on a real sensor;
+          * mostly luminance noise, with weaker, blotchier chroma noise;
+          * slightly spatially correlated grain (demosaic / in-camera NR).
+        `amount` keeps the old slider scale: at mid grey it has the same strength
+        as the previous uniform +-amount noise.
+        """
+        x = img.float().clamp(0.0, 255.0) / 255.0
+        _, h, w = x.shape
+        f = max(0.0, min(chroma_percent, 100.0)) / 100.0
+
+        n = torch.randn(3, h, w, device=x.device, dtype=torch.float32)
+        n_y = self._iso_gauss_blur(n[0:1], grain_size)
+        n_c = self._iso_gauss_blur(n[1:3], grain_size * 1.8 + 0.4)
+
+        cb = n_c[0:1] * (0.5 * f)
+        cr = n_c[1:2] * (0.5 * f)
+        noise = torch.cat(
+            (
+                n_y + 1.402 * cr,
+                n_y - 0.344 * cb - 0.714 * cr,
+                n_y + 1.772 * cb,
+            ),
+            0,
+        ) / math.sqrt(1.0 + 0.478 * f * f)
+
+        # Sensor noise is signal dependent: a bit stronger in shadows, weaker in
+        # highlights. Normalised so mid grey keeps the strength of the old slider
+        # (uniform +-amount => std = amount * 0.577).
+        level = (1.45 - 0.75 * x) / 1.075
+        sigma = 0.577 * float(amount) * level
+        return (x * 255.0 + noise * sigma).clamp_(0.0, 255.0)
+
+    @torch.no_grad()
+    def blend_iso_noise(
+        self,
+        frame_f: torch.Tensor,
+        mask: torch.Tensor,
+        amount: float,
+        chroma_percent: float,
+        grain_size: float,
+    ) -> torch.Tensor:
+        """Add ISO noise to a float (3,H,W) frame region, only where the swap mask is."""
+        noisy = self.apply_iso_noise(frame_f, amount, chroma_percent, grain_size)
+        return frame_f + (noisy - frame_f) * mask.clamp(0.0, 1.0)
 
     @torch.no_grad()
     def gradient_magnitude(

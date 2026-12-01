@@ -1,3 +1,9 @@
+### 1.0.21
+
+- NEW: ISO noise simulator. It replaces the old Noise (Later renamed ISO simulator) with the new ISO simulator. 
+       This will add real looking iso noise to the image instead of grainy colorful noise as it did before.
+	   It has 3 sliders to fine tune it.
+
 ### 1.0.20
 
 - UI changes for "Face Editor" and "Restorers" tabs. Removed redundant or useless options. Renamed options the best I could to make sense out of them.

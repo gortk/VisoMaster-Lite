@@ -1964,10 +1964,37 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 1.00,
             "decimals": 2,
             "help": (
-                "Apply image ISO-like noise to the output.\n"
+                "Apply camera-like ISO noise to the swapped face.\n"
+                "Mostly luminance grain, stronger in shadows, with weaker color noise.\n"
                 "💡 Useful to blend the swap in amateur images with low exposure.\n"
                 "   Also great for reducing the swap 'wax' effect in noisy images.\n"
-                "   A constant value of ~7 is recommended."
+                "   A value of 4~6 is recommended."
+            ),
+        },
+        "ISONoiseChromaSlider": {
+            "level": 1,
+            "label": "ISO Noise: Color Noise",
+            "min_value": "0",
+            "max_value": "100",
+            "default": "35",
+            "step": 5,
+            "help": (
+                "How much of the ISO noise is colored (blotchy chroma noise) instead of grey luminance grain.\n"
+                "0 = pure grey grain, 100 = strong color noise. Only used when ISO Noise Simulation > 0."
+            ),
+        },
+        "ISONoiseGrainDecimalSlider": {
+            "level": 1,
+            "label": "ISO Noise: Grain Size",
+            "min_value": "0.00",
+            "max_value": "3.00",
+            "default": "0.80",
+            "step": 0.10,
+            "decimals": 2,
+            "help": (
+                "Softness / size of the grain in pixels of the target frame.\n"
+                "0 = sharp pixel-level noise, ~0.8 = typical camera grain, 2+ = coarse grain.\n"
+                "Only used when ISO Noise Simulation > 0."
             ),
         },
         "JPEGCompressionEnableToggle": {
