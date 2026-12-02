@@ -1,4 +1,5 @@
 import logging
+import math
 from typing import TYPE_CHECKING, Dict
 
 import torch
@@ -49,6 +50,14 @@ _SEG_GUARD_MIN_ABS_YAW = 60.0
 _SEG_GUARD_MIN_FACE_RATIO = 0.10
 # Degrees over which the safeguard ramps up above _SEG_GUARD_MIN_ABS_YAW.
 _SEG_GUARD_YAW_RAMP_DEG = 15.0
+# FaceParser classes that make up the visible face (skin, brows, eyes, glasses, nose,
+# mouth, lips). Ears, neck, hair, hat and background are deliberately NOT part of it:
+# the rescue must never paint the swap over them (that is what caused a halo of
+# swapped-crop contrast around the head).
+_SEG_GUARD_FACE_CLASSES = [1, 2, 3, 4, 5, 6, 10, 11, 12, 13]
+# If FaceParser finds less than this fraction of the 256x256 crop as face, its result
+# is not trusted and a (yaw-narrowed) oval is used instead.
+_SEG_GUARD_MIN_REGION_RATIO = 0.015
 
 
 class FaceMasks:
@@ -98,6 +107,11 @@ class FaceMasks:
 
         # Preprocessing: [0..255] -> [0..1] -> Normalize (shared by all paths)
         x = img_uint8_3x512x512.float().div(255.0)
+        if x.shape[-2:] != (512, 512):
+            # The IO binding below is hard-wired to 512x512.
+            x = F.interpolate(
+                x.unsqueeze(0), size=(512, 512), mode="bilinear", align_corners=False
+            ).squeeze(0)
         x = v2.functional.normalize(x, (0.485, 0.456, 0.406), (0.229, 0.224, 0.225))
         x = x.unsqueeze(0).contiguous()
 
@@ -1156,6 +1170,60 @@ class FaceMasks:
 
     # --- Occluder & XSeg ---
 
+    def _seg_guard_face_region(
+        self, img_01: torch.Tensor, yaw_deg: float | None
+    ) -> torch.Tensor:
+        """
+        Region (256x256, 0..1) in which the profile safeguard may force the swap on.
+
+        The rescue used to be applied to the WHOLE crop (Occluder) or to a fixed,
+        frontal-sized oval (XSeg). On a turned head the real face is much smaller
+        than that, so the swap was pasted over hair / neck / background as well,
+        which shows up as a halo of "enhanced contrast" around the face. Here the
+        region is the face as FaceParser sees it on the same crop, slightly closed
+        and softened, and clipped to a generous oval as a sanity bound. When
+        FaceParser finds (almost) nothing, a smaller oval that narrows with the
+        head angle is used.
+
+        img_01: (1, 3, 256, 256) float in 0..1 (the Occluder / XSeg input).
+        """
+        device = self.models_processor.device
+
+        def oval(rx: float, ry: float, feather: float) -> torch.Tensor:
+            return (
+                self.soft_oval_mask(
+                    256,
+                    256,
+                    center=(128, 128),
+                    radius_x=int(rx),
+                    radius_y=int(ry),
+                    feather_radius=int(feather),
+                )
+                .to(device=device, dtype=torch.float32)
+                .squeeze()
+            )
+
+        try:
+            labels = self._faceparser_labels(img_01.squeeze(0) * 255.0)
+            region512 = self._mask_from_labels_lut(labels, _SEG_GUARD_FACE_CLASSES)
+            region = F.avg_pool2d(region512.unsqueeze(0).unsqueeze(0), 2)
+            region = (region > 0.5).float()
+            if float(region.mean().item()) >= _SEG_GUARD_MIN_REGION_RATIO:
+                # Close small holes (eyes, glasses frames), then soften the edge.
+                region = F.max_pool2d(region, kernel_size=7, stride=1, padding=3)
+                region = -F.max_pool2d(-region, kernel_size=5, stride=1, padding=2)
+                region = v2.functional.gaussian_blur(
+                    region, kernel_size=[9, 9], sigma=[2.0, 2.0]
+                )
+                return (region.squeeze() * oval(100, 122, 16)).clamp_(0.0, 1.0)
+        except Exception as e:  # never let the rescue itself break the swap
+            logger.debug("Profile safeguard: FaceParser region failed (%s).", e)
+
+        # Fallback: the face gets narrower the more the head turns.
+        yaw = min(abs(float(yaw_deg)), 90.0) if yaw_deg is not None else 0.0
+        narrow = min(max(math.cos(math.radians(yaw)), 0.45), 1.0)
+        return oval(88 * narrow, 104, 20)
+
     @staticmethod
     def _seg_guard_settings(parameters: dict | None) -> tuple[bool, float, float]:
         """
@@ -1282,8 +1350,14 @@ class FaceMasks:
         guard_weight = self._seg_guard_weight(
             outpred_binary, yaw_deg, "Occluder", parameters
         )
+        guard_region = None
+        if guard_weight > 0.0:
+            # Rescue only inside the visible face, not over the whole crop.
+            guard_region = self._seg_guard_face_region(img, yaw_deg).to(
+                device=outpred_binary.device, dtype=outpred_binary.dtype
+            )
         if guard_weight >= 1.0:
-            return torch.ones_like(outpred_binary).unsqueeze(0)
+            return torch.maximum(outpred_binary, guard_region).unsqueeze(0)
 
         outpred = torch.unsqueeze(outpred_binary, 0)
 
@@ -1351,8 +1425,10 @@ class FaceMasks:
             # Explicit float cast to avoid boolean subtraction error
             outpred = outpred * (1.0 - protected_mouth_region.float())
 
-        if guard_weight > 0.0:
-            outpred = outpred + guard_weight * (1.0 - outpred)
+        if guard_weight > 0.0 and guard_region is not None:
+            outpred = outpred + guard_weight * guard_region.unsqueeze(0) * (
+                1.0 - outpred
+            )
 
         return outpred
 
@@ -1449,17 +1525,8 @@ class FaceMasks:
             (outpred > 0.5).type(torch.float32), yaw_deg, "DFL XSeg", parameters
         )
         if guard_weight > 0.0:
-            fallback_face = (
-                self.soft_oval_mask(
-                    256,
-                    256,
-                    center=(128, 128),
-                    radius_x=88,
-                    radius_y=108,
-                    feather_radius=20,
-                )
-                .to(device=outpred.device, dtype=outpred.dtype)
-                .squeeze()
+            fallback_face = self._seg_guard_face_region(img, yaw_deg).to(
+                device=outpred.device, dtype=outpred.dtype
             )
             outpred = torch.maximum(outpred, fallback_face * guard_weight)
 

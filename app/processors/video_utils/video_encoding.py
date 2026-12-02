@@ -598,10 +598,12 @@ class FFmpegPostProcessor:
 
         concat_file = os.path.join(temp_audio_dir, "concat_manifest.txt")
         try:
-            with open(concat_file, "w") as f:
+            with open(concat_file, "w", encoding="utf-8") as f:
                 for audio_file in audio_files:
                     abs_path = os.path.abspath(audio_file)
                     formatted_path = abs_path.replace("\\", "/")
+                    # Escape single quotes for the concat demuxer ('  ->  '\'' )
+                    formatted_path = formatted_path.replace("'", "'\\''")
                     f.write(f"file '{formatted_path}'\n")
         except OSError as e:
             print(f"[ERROR] Failed to create concat manifest: {e}")

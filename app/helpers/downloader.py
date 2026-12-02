@@ -1,6 +1,7 @@
 import requests
 from pathlib import Path
 import os
+from typing import Optional
 from tqdm import tqdm
 from app.helpers.integrity_checker import check_file_integrity
 
@@ -15,7 +16,7 @@ REQUEST_TIMEOUT = 10  # Timeout for network requests in seconds.
 def download_file(
     model_name: str,
     file_path: str,
-    correct_hash: str,
+    correct_hash: Optional[str],
     url: str,
     skip_hash_check: bool = False,
 ) -> bool:
@@ -30,7 +31,9 @@ def download_file(
     Args:
         model_name (str): The human-readable name of the model (e.g., "RetinaFace").
         file_path (str): The local path where the file should be saved.
-        correct_hash (str): The expected SHA256 hash for integrity verification.
+        correct_hash (str | None): The expected SHA256 hash for integrity verification.
+            ``None`` means "no hash known": an existing file is accepted as is and a
+            finished download is only checked for completeness.
         url (str): The URL from which to download the file.
 
     Returns:
@@ -53,6 +56,11 @@ def download_file(
                 f"\n[INFO] Skipping '{model_name}': file exists (hash check skipped — optimized models mode)."
             )
             return True
+        if correct_hash is None:
+            print(
+                f"\n[INFO] Skipping '{model_name}': file already exists (no hash to verify)."
+            )
+            return True
         if check_file_integrity(file_path, correct_hash):
             print(
                 f"\n[INFO] Skipping '{model_name}': file already exists and is valid."
@@ -67,6 +75,20 @@ def download_file(
 
     print(f"\n[INFO] Downloading '{model_name}' from {url}")
 
+    # Download to a temporary ".part" file and only move it to its final name once
+    # it is complete and verified. A cancelled/crashed download can therefore never
+    # leave a truncated file behind that later looks like an installed model.
+    part_path = file_path + ".part"
+
+    def _remove_part() -> None:
+        try:
+            if os.path.exists(part_path):
+                os.remove(part_path)
+        except OSError:
+            pass
+
+    _remove_part()
+
     # Use a for loop for a fixed number of retries. It's cleaner than a while loop with a counter.
     for attempt in range(1, MAX_DOWNLOAD_ATTEMPTS + 1):
         try:
@@ -77,22 +99,43 @@ def download_file(
                 response.raise_for_status()
 
                 total_size = int(response.headers.get("content-length", 0))
+                # With Content-Encoding (e.g. gzip) the decoded size differs from
+                # Content-Length, so the size check is only valid without it.
+                is_encoded = response.headers.get("content-encoding", "") not in (
+                    "",
+                    "identity",
+                )
+                written = 0
 
                 # The tqdm progress bar provides a great user experience for long downloads.
                 # The 'desc' parameter adds a useful description.
                 with tqdm(
                     total=total_size, unit="B", unit_scale=True, desc=model_name
                 ) as progress_bar:
-                    with open(file_path, "wb") as f:
+                    with open(part_path, "wb") as f:
                         for chunk in response.iter_content(
                             chunk_size=DOWNLOAD_CHUNK_SIZE
                         ):
                             if chunk:  # filter out keep-alive new chunks
                                 f.write(chunk)
+                                written += len(chunk)
                                 progress_bar.update(len(chunk))
 
-                # After a successful download, verify the file's integrity.
-                if check_file_integrity(file_path, correct_hash):
+                # A connection that drops early can end the stream without an error.
+                if total_size and not is_encoded and written != total_size:
+                    print(
+                        f"\n[WARN] Download incomplete ({written}/{total_size} bytes) "
+                        f"(Attempt {attempt}/{MAX_DOWNLOAD_ATTEMPTS})."
+                    )
+                    _remove_part()
+                # After a successful download, verify the file's integrity
+                # (no expected hash -> accept any non-empty file).
+                elif (
+                    check_file_integrity(part_path, correct_hash)
+                    if correct_hash is not None
+                    else written > 0
+                ):
+                    os.replace(part_path, file_path)
                     print(
                         f"\n[INFO] Successfully downloaded and verified '{model_name}'."
                     )
@@ -102,12 +145,13 @@ def download_file(
                     print(
                         f"\n[WARN] Download complete, but integrity check failed (Attempt {attempt}/{MAX_DOWNLOAD_ATTEMPTS})."
                     )
-                    os.remove(file_path)  # Clean up the corrupt file before retrying.
+                    _remove_part()  # Clean up the corrupt file before retrying.
 
-        except requests.exceptions.RequestException as e:
+        except (requests.exceptions.RequestException, OSError) as e:
             print(
                 f"\n[ERROR] An error occurred during download (Attempt {attempt}/{MAX_DOWNLOAD_ATTEMPTS}): {e}"
             )
+            _remove_part()
 
         # This message will be shown if the loop continues to the next attempt.
         if attempt < MAX_DOWNLOAD_ATTEMPTS:

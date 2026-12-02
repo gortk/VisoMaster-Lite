@@ -2906,7 +2906,9 @@ class VideoProcessor(QObject):
 
         # Calculate time boundaries for audio extraction mapping
         start_time_sec = start_frame / self.fps if self.fps > 0 else 0.0
-        end_time_sec = end_frame / self.fps if self.fps > 0 else 0.0
+        # Segment ranges are inclusive (start_frame..end_frame), so the end
+        # boundary is the END of end_frame, i.e. (end_frame + 1) / fps.
+        end_time_sec = (end_frame + 1) / self.fps if self.fps > 0 else 0.0
 
         success = self.encoder.start_process(
             output_filename=temp_segment_path,
@@ -3205,7 +3207,11 @@ class VideoProcessor(QObject):
                     abs_path = os.path.abspath(segment_path)
                     # FFmpeg concat requires forward slashes, even on Windows
                     formatted_path = abs_path.replace("\\", "/")
-                    f_list.write(f"file '{formatted_path}'" + os.linesep)
+                    # Escape single quotes for the concat demuxer ('  ->  '\'' )
+                    # and always end lines with "\n": the file is opened in text
+                    # mode, so os.linesep would become "\r\r\n" on Windows.
+                    formatted_path = formatted_path.replace("'", "'\\''")
+                    f_list.write(f"file '{formatted_path}'\n")
 
             # 5. Run final concatenation command
             print(

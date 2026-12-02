@@ -1,3 +1,8 @@
+### 1.0.22
+
+- Various fixes. Most prominent is the "Profile Guard" that was creating a "halo" effect of contrast/brightness
+  around the face in certain situations.
+
 ### 1.0.21
 
 - NEW: ISO noise simulator. It replaces the old Noise (Later renamed ISO simulator) with the new ISO simulator. 

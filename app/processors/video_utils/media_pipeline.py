@@ -452,6 +452,7 @@ class MediaPipeline(QObject):
                             print(
                                 "[INFO] Decoder Thread: FFmpeg input stream EOF reached."
                             )
+                            self._clamp_end_boundary(self.vp.current_frame_number - 1)
                         else:
                             self.consecutive_read_errors += 1
                             self._mark_skipped_frame(
@@ -461,8 +462,10 @@ class MediaPipeline(QObject):
                             print(
                                 f"[WARN] Decoder Thread: FFmpeg input stream terminated early at {self.vp.current_frame_number}. Treating as corrupted input."
                             )
-                        with self.state_lock:
-                            self.vp.next_frame_to_display = self.vp.max_frame_number + 1
+                            with self.state_lock:
+                                self.vp.next_frame_to_display = (
+                                    self.vp.max_frame_number + 1
+                                )
                         break
 
                     fn = self.vp.current_frame_number
@@ -480,10 +483,8 @@ class MediaPipeline(QObject):
                                     )
                                 continue
                             else:
+                                self._clamp_end_boundary(fn - 1)
                                 with self.state_lock:
-                                    self.vp.next_frame_to_display = (
-                                        self.vp.current_segment_end_frame + 1
-                                    )
                                     self.vp.current_frame_number = (
                                         self.vp.current_segment_end_frame + 1
                                     )
@@ -513,10 +514,7 @@ class MediaPipeline(QObject):
                             print(
                                 f"[INFO] Decoder Thread: Read failure near file end (frame={fn}/{self.vp.max_frame_number}), treating as EOF."
                             )
-                            with self.state_lock:
-                                self.vp.next_frame_to_display = (
-                                    self.vp.max_frame_number + 1
-                                )
+                            self._clamp_end_boundary(fn - 1)
                             break
 
                     self.consecutive_read_errors += 1
@@ -533,9 +531,14 @@ class MediaPipeline(QObject):
 
                         if not near_eof:
                             self.stopped_by_error_limit = True
-
-                        with self.state_lock:
-                            self.vp.next_frame_to_display = self.vp.max_frame_number + 1
+                            with self.state_lock:
+                                self.vp.next_frame_to_display = (
+                                    self.vp.max_frame_number + 1
+                                )
+                        else:
+                            # Only the tail is unreadable: let the frames that
+                            # were decoded before it drain normally.
+                            self._clamp_end_boundary(fn - self.consecutive_read_errors)
 
                         if is_segment_mode:
                             self.vp.is_processing_segments = False
@@ -980,6 +983,25 @@ class MediaPipeline(QObject):
             print(
                 f"[INFO] Buffering... {len(self.frames_to_display)} / {self.vp.preroll_target}"
             )
+
+    def _clamp_end_boundary(self, last_good_frame: int) -> None:
+        """Declare ``last_good_frame`` as the last frame the decoder will deliver.
+
+        Used when the decoder hits EOF (or unreadable frames) near the end of the
+        media. The end boundary is clamped instead of moving the display cursor
+        (``next_frame_to_display``) past the end: the cursor must keep following
+        the frames that were already decoded or are still in flight in the worker
+        pool, otherwise the last buffered frames are dropped (playback) or
+        discarded as "stale" (recording).
+        """
+        last_good_frame = max(int(last_good_frame), 0)
+        with self.state_lock:
+            seg_end = self.vp.current_segment_end_frame
+            if self.vp.is_processing_segments and seg_end is not None:
+                if last_good_frame < seg_end:
+                    self.vp.current_segment_end_frame = last_good_frame
+            elif last_good_frame < self.vp.max_frame_number:
+                self.vp.max_frame_number = last_good_frame
 
     def is_draining_tail(self) -> bool:
         """Checks if the file is finished reading and we are just waiting for the final worker threads to finish encoding."""

@@ -752,7 +752,7 @@ COMMON_LAYOUT_DATA: Any = {
         "FaceExpressionNormalizeLipsThresholdDecimalSlider": {
             "level": 4,
             "label": "Lip Correction Threshold",
-            "min_value": "0.10",
+            "min_value": "0.01",
             "max_value": "1.00",
             "default": "0.03",
             "decimals": 2,

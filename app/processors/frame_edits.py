@@ -1115,7 +1115,9 @@ class FrameEdits:
                 else contextlib.nullcontext()
             )
 
-            with stream_context, torch.inference_mode():
+            # no_grad (not inference_mode): inference tensors cannot be modified
+            # in place / reused outside of inference mode later in the pipeline.
+            with stream_context, torch.no_grad():
                 init_source_eye_ratio = 0.0
                 init_source_lip_ratio = 0.0
 

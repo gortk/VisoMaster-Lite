@@ -1400,6 +1400,11 @@ class KVExtractor:
                 f"_normalize_image expects [0,1] input for Tensor, got max={img_tensor.max().item():.4f}. "
                 "Divide by 255.0 before passing a float tensor."
             )
+            # Bring it to [0, 255] like the PIL path (a NEW tensor: ``.float()`` on a
+            # float32 input returns the caller's tensor, which div_/sub_ below
+            # would modify in place). Without this the [0, 1] input was divided by
+            # 127.5 a second time and ended up in [-1, -0.99].
+            img_tensor = img_tensor * 255.0
         else:
             raise TypeError(f"Unsupported image type: {type(image)}")
 

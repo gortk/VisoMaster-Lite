@@ -645,7 +645,9 @@ def get_arcface_template(image_size=112, mode="arcface112"):
     elif mode == "arcface128":
         factor = float(image_size) / 128.0
         template = arcface_src * factor
-        template[:, 0] += factor * 8.0
+        # arcface_src is (1, 5, 2): shift the x coordinate of ALL five points
+        # (``[:, 0]`` would only have moved the first landmark on the 3D array).
+        template[..., 0] += factor * 8.0
     else:
         template = float(image_size) / 112.0 * src_map[112]
 
@@ -1253,8 +1255,10 @@ def rgb_to_yuv(image, normalize=False):
         # Ensure the image is in the range [0, 1]
         image = torch.div(image, 255.0)
 
-    # F-09: use module-level constant matrix, moved to device on demand
-    conversion_matrix = _RGB_TO_YUV.to(device=image.device, dtype=image.dtype)
+    # F-09: use module-level constant matrix, moved to device on demand.
+    # The constants are written as "column vector" matrices (yuv = M @ rgb), but
+    # tensordot multiplies row vectors (H, W, 3) @ matrix, so transpose it.
+    conversion_matrix = _RGB_TO_YUV.to(device=image.device, dtype=image.dtype).T
 
     # Apply the conversion matrix
     yuv_image = torch.tensordot(
@@ -1272,8 +1276,9 @@ def yuv_to_rgb(image, normalize=False):
     Returns:
         torch.Tensor: The image tensor in RGB format (C, H, W).
     """
-    # F-09: use module-level constant matrix, moved to device on demand
-    conversion_matrix = _YUV_TO_RGB.to(device=image.device, dtype=image.dtype)
+    # F-09: use module-level constant matrix, moved to device on demand.
+    # (yuv -> rgb is also a "column vector" matrix, see rgb_to_yuv)
+    conversion_matrix = _YUV_TO_RGB.to(device=image.device, dtype=image.dtype).T
 
     # Apply the conversion matrix
     rgb_image = torch.tensordot(
