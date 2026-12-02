@@ -1371,23 +1371,14 @@ def calculate_pose_disparity_weight(src_kps: np.ndarray, tgt_kps: np.ndarray) ->
     return min(yaw_weight, pitch_weight)
 
 
-# --- Automatic Keypoints Scale: safety limits -------------------------------------
-# These are only sanity bounds against a garbage reference, NOT a cap on how far the
-# automatic mode may correct a face: a detector that is far off gets the full
-# correction it needs (it used to stop at +-30 % scale and 0.3 eye distances).
-# Bounds of the automatic scale correction, in "Keypoints Scale" slider units
-# (percent). The analysis itself rejects fits outside 0.2x .. 4x.
-_AUTO_KPS_MIN_SCALE_PCT = -80.0
-_AUTO_KPS_MAX_SCALE_PCT = 300.0
-_AUTO_KPS_MAX_SCALE_FACTOR = 4.0
-# Maximum automatic X/Y shift, as a fraction of the inter-ocular distance.
-_AUTO_KPS_MAX_SHIFT_RATIO = 1.5
-# If the reference landmarks still disagree with the detector keypoints by more than
-# this fraction of the inter-ocular distance after the best scale+shift fit, the
-# reference is considered unreliable and no automatic correction is applied. This
-# measures disagreement of the SHAPE (not the size of the correction), so a face that
-# needs a large shift or scale still passes.
-_AUTO_KPS_MAX_RESIDUAL_RATIO = 0.35
+# --- Automatic Keypoints Scale: reliability check -----------------------------------
+# There is deliberately NO cap on the X/Y shift or on the scale: the automatic mode
+# applies whatever values it computes. The only remaining check rejects a reference
+# that does not resemble the detection at all (garbage landmarks): if the reference
+# still disagrees with the detector keypoints by more than this fraction of the
+# inter-ocular distance after the best scale+shift fit, no correction is applied.
+# This measures disagreement of the SHAPE, not the size of the correction.
+_AUTO_KPS_MAX_RESIDUAL_RATIO = 0.25
 
 
 def compute_auto_kps_offsets(
@@ -1433,7 +1424,8 @@ def compute_auto_kps_offsets(
 
     # Optimal uniform scale (no rotation: the sliders cannot rotate) about the centroid.
     scale = float((det_rel * ref_rel).sum() / denom)
-    if not np.isfinite(scale) or scale <= 0.2 or scale > _AUTO_KPS_MAX_SCALE_FACTOR:
+    # A non-positive scale would flip/collapse the keypoints: not a usable fit.
+    if not np.isfinite(scale) or scale <= 0.0:
         return None
 
     # Reject references that do not resemble the detection at all.
@@ -1441,15 +1433,10 @@ def compute_auto_kps_offsets(
     if residual / eye_dist > _AUTO_KPS_MAX_RESIDUAL_RATIO:
         return None
 
-    shift = ref_c - det_c
-    max_shift = _AUTO_KPS_MAX_SHIFT_RATIO * eye_dist
-    shift_x = float(np.clip(shift[0], -max_shift, max_shift))
-    shift_y = float(np.clip(shift[1], -max_shift, max_shift))
-    scale_pct = float(
-        np.clip(
-            (scale - 1.0) * 100.0, _AUTO_KPS_MIN_SCALE_PCT, _AUTO_KPS_MAX_SCALE_PCT
-        )
-    )
+    # No clipping: use exactly the values that align the keypoints with the reference.
+    shift_x = float(ref_c[0] - det_c[0])
+    shift_y = float(ref_c[1] - det_c[1])
+    scale_pct = float((scale - 1.0) * 100.0)
     return shift_x, shift_y, scale_pct
 
 
