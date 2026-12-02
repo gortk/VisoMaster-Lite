@@ -1744,8 +1744,8 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
         "KpsXSlider": {
             "level": 2,
             "label": "Keypoints X-Axis",
-            "min_value": "-100",
-            "max_value": "100",
+            "min_value": "-500",
+            "max_value": "500",
             "default": "0",
             "step": 1,
             "parentToggle": "FaceAdjEnableToggle",
@@ -1755,8 +1755,8 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
         "KpsYSlider": {
             "level": 2,
             "label": "Keypoints Y-Axis",
-            "min_value": "-100",
-            "max_value": "100",
+            "min_value": "-500",
+            "max_value": "500",
             "default": "0",
             "step": 1,
             "parentToggle": "FaceAdjEnableToggle",
@@ -1767,7 +1767,7 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "level": 2,
             "label": "Keypoints Scale",
             "min_value": "-100",
-            "max_value": "100",
+            "max_value": "300",
             "default": "0",
             "step": 1,
             "parentToggle": "FaceAdjEnableToggle",
@@ -1968,7 +1968,7 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
                 "Mostly luminance grain, stronger in shadows, with weaker color noise.\n"
                 "💡 Useful to blend the swap in amateur images with low exposure.\n"
                 "   Also great for reducing the swap 'wax' effect in noisy images.\n"
-                "   A value of 4~6 is recommended."
+                "   A constant value of ~7 is recommended."
             ),
         },
         "ISONoiseChromaSlider": {

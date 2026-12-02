@@ -2,6 +2,7 @@
 
 - Various fixes. Most prominent is the "Profile Guard" that was creating a "halo" effect of contrast/brightness
   around the face in certain situations.
+- Adjusted the "automatic keypoints detection" to give it more headroom for the values it can use.
 
 ### 1.0.21
 
