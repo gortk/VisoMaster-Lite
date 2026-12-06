@@ -5,7 +5,7 @@
 
 VisoMaster-Lite is a desktop application for AI-powered face swapping and enhancement on images and videos. It combines a graphical workflow with advanced model controls, batch processing, VR180 support, and GPU-accelerated inference. 
 
-This is a fork of VisoMaster Fusion, and aims to avoid bloating the app with niche features that end up cluttering the UI and will not be eager to implement cutting-edge models that use too much VRAM to make it friendly with lower VRAM cards. It also has extension support so the niche features can be developed and added but become become optional for the users. The focus here is bug fixing, QoL and new features while avoiding redundant or niche ones, but it has and will have new features too.
+This is a fork of VisoMaster Fusion, and aims to avoid bloating the app with niche features that end up cluttering the UI and will not be eager to implement cutting-edge models that use too much VRAM to make it friendly with lower VRAM cards. It also has extension support so the niche features can be developed and added but become optional for the users as they now can decide if they install them or not. The focus here is bug fixing, QoL and new features while avoiding redundant or niche ones.
 
 
 <img height="auto" alt="ZShDavGPNZ" src="https://github.com/user-attachments/assets/ba03cbd8-6010-42fb-8643-34b91d9d9a96" />
