@@ -5,7 +5,6 @@ from typing import TYPE_CHECKING, Any, cast
 import numpy as np
 import torch
 from torchvision.transforms import v2
-import kornia.geometry.transform as kgm
 
 from app.processors.utils import faceutil
 from app.processors.models_data import landmark_point_counts

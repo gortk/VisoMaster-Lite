@@ -225,21 +225,6 @@ class PerformRecast:
     # ------------------------------------------------------------------ #
     # Model-level API (mirrors scripts/onnx_inference.py)
     # ------------------------------------------------------------------ #
-    @staticmethod
-    @torch.no_grad()
-    def _to_input(img: torch.Tensor) -> np.ndarray:
-        """(C,H,W) uint8/float [0,255] -> (1,3,H,W) float32 [0,1] numpy."""
-        # OPTIMIZED: Force a copy to safely detach from the source tensor,
-        # then apply hardware-level in-place math to avoid intermediate allocations.
-        x = img.detach().to(torch.float32, copy=True)
-        x.mul_(1.0 / 255.0).clamp_(0.0, 1.0)
-
-        if x.dim() == 3:
-            x = x.unsqueeze(0)
-
-        # Pinned transfer to host memory
-        return x.contiguous().cpu().numpy()
-
     @torch.no_grad()
     def _to_input_t(self, img: torch.Tensor) -> torch.Tensor:
         """(C,H,W) uint8/float [0,255] -> (1,3,H,W) float32 [0,1] on device."""

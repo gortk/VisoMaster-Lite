@@ -15,7 +15,7 @@ class ExtensionManager:
 
     def install_menu(self):
         """Adds an "Extensions" menu (Extension Manager...) to the main menu bar."""
-        from PySide6 import QtGui, QtWidgets
+        from PySide6 import QtCore, QtGui, QtWidgets
 
         menubar = getattr(self.main_window, "topMenuBar", None)
         if menubar is None:

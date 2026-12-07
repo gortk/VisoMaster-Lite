@@ -1,3 +1,10 @@
+### 1.0.23
+
+- Removed restorer models that became redundant, are too heavy or worse than the main ones: VQFR-v2, OSDFace, and GPEN at 256, 
+  512, 1024 and 2048.
+- Code cleaning, removed dead code inherited.
+
+
 ### 1.0.22
 
 - Various fixes. Most prominent is the "Profile Guard" that was creating a "halo" effect of contrast/brightness

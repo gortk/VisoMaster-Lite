@@ -1,7 +1,4 @@
-import json
-import math
 import threading
-from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
 import torch
@@ -16,13 +13,6 @@ if TYPE_CHECKING:
 
 
 class FaceRestorers:
-    osdface_model_names = (
-        "OSDFacePromptEncoder",
-        "OSDFaceVAEEncoder",
-        "OSDFaceUNet",
-        "OSDFaceVAEDecoder",
-    )
-
     def __init__(
         self,
         models_processor: "ModelsProcessor",
@@ -39,41 +29,25 @@ class FaceRestorers:
             "GFPGAN-v1.4": "GFPGANv1.4",
             "GFPGAN-1024": "GFPGAN1024",
             "CodeFormer": "CodeFormer",
-            "GPEN-256": "GPENBFR256",
-            "GPEN-512": "GPENBFR512",
-            "GPEN-1024": "GPENBFR1024",
-            "GPEN-2048": "GPENBFR2048",
             "RestoreFormer++": "RestoreFormerPlusPlus",
-            "VQFR-v2": "VQFRv2",
-            "OSDFace": "OSDFace",
         }
-        self._osdface_alphas_cumprod: Optional[list[float]] = None
-        self._osdface_timestep: Optional[int] = None
-        self._osdface_alpha: Optional[float] = None
 
     def unload_models(self) -> None:
         """Unloads all restorer models from memory and resets cached schedule state."""
         for restorer_name in set(self.model_map.values()):
-            if restorer_name == "OSDFace":
-                for sub_name in self.osdface_model_names:
-                    self.models_processor.unload_model(sub_name)
-            else:
-                self.models_processor.unload_model(restorer_name)
+            self.models_processor.unload_model(restorer_name)
 
         self.active_model_slot1 = None
         self.active_model_slot2 = None
         with self._slot_lock:
             self._active_extra_slots.clear()
-        self._osdface_timestep = None
-        self._osdface_alpha = None
-        self._osdface_alphas_cumprod = None
 
     def is_model_used_by_extra_slots(self, model_name: str) -> bool:
         """Compare canonical names, including names set by UI callbacks."""
         canonical = self.model_map.get(model_name, model_name)
         control = self.models_processor.main_window.control
         if control.get("FaceDetailerEnableToggle", False) and self.model_map.get(
-            control.get("FaceDetailerRestorerTypeSelection", "GPEN-1024")
+            control.get("FaceDetailerRestorerTypeSelection", "GFPGAN-1024")
         ) == canonical:
             return True
         with self._slot_lock:
@@ -160,60 +134,6 @@ class FaceRestorers:
             if is_lazy_build:
                 self.models_processor.hide_build_dialog.emit()
 
-    def _ensure_osdface_scheduler_loaded(self) -> Optional[List[float]]:
-        """Loads and caches the static alphas_cumprod schedule to prevent disk I/O during playback."""
-        if self._osdface_alphas_cumprod is not None:
-            return self._osdface_alphas_cumprod
-
-        scheduler_path = self.models_processor.models_path.get("OSDFaceScheduler")
-        if not scheduler_path:
-            if "OSDFaceScheduler" not in self._warned_models:
-                print("[WARN] OSDFace scheduler metadata path is not registered.")
-                self._warned_models.add("OSDFaceScheduler")
-            return None
-
-        sched_file = Path(scheduler_path)
-        if not sched_file.is_file():
-            if "OSDFaceScheduler" not in self._warned_models:
-                print(
-                    f"[WARN] OSDFace scheduler metadata file not found at: {scheduler_path}"
-                )
-                self._warned_models.add("OSDFaceScheduler")
-            return None
-
-        try:
-            scheduler_data = json.loads(sched_file.read_text(encoding="utf-8"))
-            alphas_cumprod = scheduler_data.get("alphas_cumprod")
-            if not isinstance(alphas_cumprod, list) or len(alphas_cumprod) == 0:
-                print(
-                    "[WARN] OSDFace scheduler metadata contains an invalid 'alphas_cumprod' schedule."
-                )
-                return None
-            self._osdface_alphas_cumprod = [float(a) for a in alphas_cumprod]
-            return self._osdface_alphas_cumprod
-        except Exception as exc:
-            print(f"[WARN] Failed to read OSDFace scheduler metadata: {exc}")
-            return None
-
-    def _get_osdface_alpha(self, timestep_value: int) -> Optional[Tuple[int, float]]:
-        """Returns the bounded timestep index and precomputed alpha from memory."""
-        if (
-            self._osdface_timestep is not None
-            and self._osdface_alpha is not None
-            and self._osdface_timestep == timestep_value
-        ):
-            return self._osdface_timestep, self._osdface_alpha
-
-        alphas_cumprod = self._ensure_osdface_scheduler_loaded()
-        if alphas_cumprod is None:
-            return None
-
-        timestep: int = max(0, min(int(timestep_value), len(alphas_cumprod) - 1))
-        alpha: float = alphas_cumprod[timestep]
-        self._osdface_timestep = timestep
-        self._osdface_alpha = alpha
-        return timestep, alpha
-
     @torch.no_grad()
     def apply_facerestorer(
         self,
@@ -225,8 +145,6 @@ class FaceRestorers:
         detect_score: float,
         target_kps: Optional[np.ndarray] = None,
         slot_id: int = 1,
-        osdface_timestep: int = 399,
-        osdface_latent_strength: float = 1.0,
     ) -> torch.Tensor:
         model_name_to_load = self.model_map.get(restorer_type)
         if not model_name_to_load:
@@ -298,45 +216,6 @@ class FaceRestorers:
                 dtype=torch.float32, copy=True, non_blocking=True
             ).mul_(1.0 / 255.0)
 
-        # High-Fidelity Scaling BEFORE Normalization
-        # Use Bicubic to preserve eyelashes/pores, and clamp to prevent GAN ringing artifacts.
-        if restorer_type == "GPEN-1024":
-            temp = v2.functional.resize(
-                temp,
-                [1024, 1024],
-                interpolation=v2.InterpolationMode.BICUBIC,
-                antialias=False,
-            )
-            temp.clamp_(0.0, 1.0)  # Kill bicubic overshoot
-        elif restorer_type == "GPEN-2048":
-            temp = v2.functional.resize(
-                temp,
-                [2048, 2048],
-                interpolation=v2.InterpolationMode.BICUBIC,
-                antialias=False,
-            )
-            temp.clamp_(0.0, 1.0)
-        elif restorer_type == "GPEN-256":
-            temp = v2.functional.resize(
-                temp,
-                [256, 256],
-                interpolation=v2.InterpolationMode.BICUBIC,
-                antialias=False,
-            )
-            temp.clamp_(0.0, 1.0)
-        elif restorer_type == "OSDFace" and (temp.shape[-2], temp.shape[-1]) != (
-            512,
-            512,
-        ):
-            # OSDFace UNet strictly requires 64x64 latent -> 512x512 spatial input
-            temp = v2.functional.resize(
-                temp,
-                [512, 512],
-                interpolation=v2.InterpolationMode.BILINEAR,
-                antialias=False,
-            )
-            temp.clamp_(0.0, 1.0)
-
         # In-place normalization [-1, 1]
         temp = v2.functional.normalize(
             temp, (0.5, 0.5, 0.5), (0.5, 0.5, 0.5), inplace=True
@@ -373,42 +252,6 @@ class FaceRestorers:
             if self.run_codeformer(temp, outpred, fidelity_weight) is False:
                 return swapped_face_upscaled
 
-        elif restorer_type == "GPEN-256":
-            outpred = torch.empty(
-                (1, 3, 256, 256),
-                dtype=torch.float32,
-                device=self.models_processor.device,
-            ).contiguous()
-            if self.run_GPEN_256(temp, outpred) is False:
-                return swapped_face_upscaled
-
-        elif restorer_type == "GPEN-512":
-            outpred = torch.empty(
-                (1, 3, 512, 512),
-                dtype=torch.float32,
-                device=self.models_processor.device,
-            ).contiguous()
-            if self.run_GPEN_512(temp, outpred) is False:
-                return swapped_face_upscaled
-
-        elif restorer_type == "GPEN-1024":
-            outpred = torch.empty(
-                (1, 3, 1024, 1024),
-                dtype=torch.float32,
-                device=self.models_processor.device,
-            ).contiguous()
-            if self.run_GPEN_1024(temp, outpred) is False:
-                return swapped_face_upscaled
-
-        elif restorer_type == "GPEN-2048":
-            outpred = torch.empty(
-                (1, 3, 2048, 2048),
-                dtype=torch.float32,
-                device=self.models_processor.device,
-            ).contiguous()
-            if self.run_GPEN_2048(temp, outpred) is False:
-                return swapped_face_upscaled
-
         elif restorer_type == "RestoreFormer++":
             outpred = torch.empty(
                 (1, 3, 512, 512),
@@ -418,31 +261,6 @@ class FaceRestorers:
             if self.run_RestoreFormerPlusPlus(temp, outpred) is False:
                 return swapped_face_upscaled
 
-        elif restorer_type == "VQFR-v2":
-            outpred = torch.empty(
-                (1, 3, 512, 512),
-                dtype=torch.float32,
-                device=self.models_processor.device,
-            ).contiguous()
-            if self.run_VQFR_v2(temp, outpred, fidelity_weight) is False:
-                return swapped_face_upscaled
-
-        elif restorer_type == "OSDFace":
-            outpred = torch.empty(
-                (1, 3, 512, 512),
-                dtype=torch.float32,
-                device=self.models_processor.device,
-            ).contiguous()
-            success: bool = self.run_OSDFace(
-                temp,
-                outpred,
-                timestep_value=osdface_timestep,
-                latent_strength=osdface_latent_strength,
-            )
-            if not success:
-                # Immediate non-corrupting fallback if inference fails
-                return swapped_face_upscaled
-
         if outpred is None:
             return swapped_face_upscaled
 
@@ -450,7 +268,7 @@ class FaceRestorers:
         outpred = outpred.squeeze(0).clamp_(-1.0, 1.0).add_(1.0).mul_(127.5)
 
         # High-Fidelity Downscaling
-        if restorer_type in ["GPEN-256", "GPEN-1024", "GPEN-2048", "GFPGAN-1024"]:
+        if restorer_type == "GFPGAN-1024":
             outpred = v2.functional.resize(
                 outpred,
                 [512, 512],
@@ -483,186 +301,7 @@ class FaceRestorers:
                 align_corners=True,
             ).squeeze(0)
 
-        elif restorer_type == "OSDFace" and (outpred.shape[-2], outpred.shape[-1]) != (
-            swapped_face_upscaled.shape[-2],
-            swapped_face_upscaled.shape[-1],
-        ):
-            # Scale back to original frame crop bounds if not using affine warping
-            outpred = v2.functional.resize(
-                outpred,
-                [swapped_face_upscaled.shape[-2], swapped_face_upscaled.shape[-1]],
-                interpolation=v2.InterpolationMode.BILINEAR,
-                antialias=True,
-            )
-
         return outpred
-
-    @torch.no_grad()
-    def run_OSDFace(
-        self,
-        image: torch.Tensor,
-        output: torch.Tensor,
-        timestep_value: int = 399,
-        latent_strength: float = 1.0,
-    ) -> bool:
-        """
-        Executes the One-Step Diffusion Face restoration pipeline.
-        Returns True if inference succeeded, or False on missing models / invalid metadata.
-        """
-        scheduler_state = self._get_osdface_alpha(int(timestep_value))
-        if scheduler_state is None:
-            return False
-        timestep_idx, alpha_value = scheduler_state
-        latent_strength_clamped: float = max(0.0, min(float(latent_strength), 1.0))
-
-        bind_device = self.models_processor.device
-        bind_device_type = self.models_processor.device_type
-        bind_device_id = self.models_processor.binding_device_id
-
-        # 1. Prompt Encoder (Maps image [-1, 1] to [0, 1])
-        prompt_input = image.mul(0.5).add(0.5).clamp_(0.0, 1.0).contiguous()
-        prompt_embeds = torch.empty(
-            (1, 77, 1024), dtype=torch.float32, device=bind_device
-        ).contiguous()
-
-        prompt_session = self._get_model_session("OSDFacePromptEncoder")
-        if prompt_session is None:
-            return False
-        io_binding_prompt = prompt_session.io_binding()
-        io_binding_prompt.bind_input(
-            name="lq_0_1",
-            device_type=bind_device_type,
-            device_id=bind_device_id,
-            element_type=np.float32,
-            shape=tuple(prompt_input.shape),
-            buffer_ptr=prompt_input.data_ptr(),
-        )
-        io_binding_prompt.bind_output(
-            name="prompt_embeds",
-            device_type=bind_device_type,
-            device_id=bind_device_id,
-            element_type=np.float32,
-            shape=tuple(prompt_embeds.shape),
-            buffer_ptr=prompt_embeds.data_ptr(),
-        )
-        self._run_model_with_lazy_build_check(
-            "OSDFacePromptEncoder", prompt_session, io_binding_prompt
-        )
-
-        # 2. VAE Encoder (Maps image [-1, 1] to latent space)
-        latent = torch.empty(
-            (1, 4, 64, 64), dtype=torch.float32, device=bind_device
-        ).contiguous()
-        vae_encoder_session = self._get_model_session("OSDFaceVAEEncoder")
-        if vae_encoder_session is None:
-            return False
-        io_binding_enc = vae_encoder_session.io_binding()
-        io_binding_enc.bind_input(
-            name="lq_neg1_1",
-            device_type=bind_device_type,
-            device_id=bind_device_id,
-            element_type=np.float32,
-            shape=tuple(image.shape),
-            buffer_ptr=image.data_ptr(),
-        )
-        io_binding_enc.bind_output(
-            name="latent",
-            device_type=bind_device_type,
-            device_id=bind_device_id,
-            element_type=np.float32,
-            shape=tuple(latent.shape),
-            buffer_ptr=latent.data_ptr(),
-        )
-        self._run_model_with_lazy_build_check(
-            "OSDFaceVAEEncoder", vae_encoder_session, io_binding_enc
-        )
-
-        # 3. UNet (Predicts epsilon noise conditioned on prompt and timestep)
-        noise_pred = torch.empty_like(latent).contiguous()
-        timestep_tensor = torch.tensor(
-            [timestep_idx], dtype=torch.int64, device=bind_device
-        ).contiguous()
-        unet_session = self._get_model_session("OSDFaceUNet")
-        if unet_session is None:
-            return False
-        io_binding_unet = unet_session.io_binding()
-        io_binding_unet.bind_input(
-            name="latent",
-            device_type=bind_device_type,
-            device_id=bind_device_id,
-            element_type=np.float32,
-            shape=tuple(latent.shape),
-            buffer_ptr=latent.data_ptr(),
-        )
-        io_binding_unet.bind_input(
-            name="timestep",
-            device_type=bind_device_type,
-            device_id=bind_device_id,
-            element_type=np.int64,
-            shape=tuple(timestep_tensor.shape),
-            buffer_ptr=timestep_tensor.data_ptr(),
-        )
-        io_binding_unet.bind_input(
-            name="prompt_embeds",
-            device_type=bind_device_type,
-            device_id=bind_device_id,
-            element_type=np.float32,
-            shape=tuple(prompt_embeds.shape),
-            buffer_ptr=prompt_embeds.data_ptr(),
-        )
-        io_binding_unet.bind_output(
-            name="noise_pred",
-            device_type=bind_device_type,
-            device_id=bind_device_id,
-            element_type=np.float32,
-            shape=tuple(noise_pred.shape),
-            buffer_ptr=noise_pred.data_ptr(),
-        )
-        self._run_model_with_lazy_build_check(
-            "OSDFaceUNet", unet_session, io_binding_unet
-        )
-
-        # 4. Fused Tweedie Reconstruction: x0 = (latent - sqrt(1 - alpha) * noise_pred) / sqrt(alpha)
-        sqrt_beta: float = math.sqrt(max(0.0, 1.0 - alpha_value))
-        sqrt_alpha: float = math.sqrt(max(1e-8, alpha_value))
-        x0_latent = torch.add(latent, noise_pred, alpha=-sqrt_beta).div_(sqrt_alpha)
-
-        if latent_strength_clamped < 1.0:
-            x0_latent = torch.lerp(
-                latent, x0_latent, latent_strength_clamped
-            ).contiguous()
-
-        # 5. VAE Decoder (Decodes x0_latent back to image [0, 1])
-        decoded = torch.empty(
-            (1, 3, 512, 512), dtype=torch.float32, device=bind_device
-        ).contiguous()
-        vae_decoder_session = self._get_model_session("OSDFaceVAEDecoder")
-        if vae_decoder_session is None:
-            return False
-        io_binding_dec = vae_decoder_session.io_binding()
-        io_binding_dec.bind_input(
-            name="x0_latent",
-            device_type=bind_device_type,
-            device_id=bind_device_id,
-            element_type=np.float32,
-            shape=tuple(x0_latent.shape),
-            buffer_ptr=x0_latent.data_ptr(),
-        )
-        io_binding_dec.bind_output(
-            name="image_0_1",
-            device_type=bind_device_type,
-            device_id=bind_device_id,
-            element_type=np.float32,
-            shape=tuple(decoded.shape),
-            buffer_ptr=decoded.data_ptr(),
-        )
-        self._run_model_with_lazy_build_check(
-            "OSDFaceVAEDecoder", vae_decoder_session, io_binding_dec
-        )
-
-        # 6. In-place conversion from [0, 1] into [-1, 1] directly on pre-allocated output buffer
-        output.copy_(decoded).mul_(2.0).sub_(1.0)
-        return True
 
     @torch.no_grad()
     def run_vae_encoder(
@@ -960,114 +599,6 @@ class FaceRestorers:
         self._run_model_with_lazy_build_check(model_name, ort_session, io_binding)
         return True
 
-    def run_GPEN_256(self, image: torch.Tensor, output: torch.Tensor) -> bool:
-        model_name = "GPENBFR256"
-        ort_session = self._get_model_session(model_name)
-        if not ort_session:
-            return False  # Keep the caller from reading an unwritten output buffer
-
-        io_binding = ort_session.io_binding()
-        io_binding.bind_input(
-            name="input",
-            device_type=self.models_processor.device_type,
-            device_id=self.models_processor.binding_device_id,
-            element_type=np.float32,
-            shape=(1, 3, 256, 256),
-            buffer_ptr=image.data_ptr(),
-        )
-        io_binding.bind_output(
-            name="output",
-            device_type=self.models_processor.device_type,
-            device_id=self.models_processor.binding_device_id,
-            element_type=np.float32,
-            shape=(1, 3, 256, 256),
-            buffer_ptr=output.data_ptr(),
-        )
-        # Run the model with lazy build handling
-        self._run_model_with_lazy_build_check(model_name, ort_session, io_binding)
-        return True
-
-    def run_GPEN_512(self, image: torch.Tensor, output: torch.Tensor) -> bool:
-        model_name = "GPENBFR512"
-        ort_session = self._get_model_session(model_name)
-        if not ort_session:
-            return False  # Keep the caller from reading an unwritten output buffer
-
-        io_binding = ort_session.io_binding()
-        io_binding.bind_input(
-            name="input",
-            device_type=self.models_processor.device_type,
-            device_id=self.models_processor.binding_device_id,
-            element_type=np.float32,
-            shape=(1, 3, 512, 512),
-            buffer_ptr=image.data_ptr(),
-        )
-        io_binding.bind_output(
-            name="output",
-            device_type=self.models_processor.device_type,
-            device_id=self.models_processor.binding_device_id,
-            element_type=np.float32,
-            shape=(1, 3, 512, 512),
-            buffer_ptr=output.data_ptr(),
-        )
-        # Run the model with lazy build handling
-        self._run_model_with_lazy_build_check(model_name, ort_session, io_binding)
-        return True
-
-    def run_GPEN_1024(self, image: torch.Tensor, output: torch.Tensor) -> bool:
-        model_name = "GPENBFR1024"
-        ort_session = self._get_model_session(model_name)
-        if not ort_session:
-            return False  # Keep the caller from reading an unwritten output buffer
-
-        io_binding = ort_session.io_binding()
-        io_binding.bind_input(
-            name="input",
-            device_type=self.models_processor.device_type,
-            device_id=self.models_processor.binding_device_id,
-            element_type=np.float32,
-            shape=(1, 3, 1024, 1024),
-            buffer_ptr=image.data_ptr(),
-        )
-        io_binding.bind_output(
-            name="output",
-            device_type=self.models_processor.device_type,
-            device_id=self.models_processor.binding_device_id,
-            element_type=np.float32,
-            shape=(1, 3, 1024, 1024),
-            buffer_ptr=output.data_ptr(),
-        )
-        # Run the model with lazy build handling
-        self._run_model_with_lazy_build_check(model_name, ort_session, io_binding)
-        return True
-
-    def run_GPEN_2048(self, image: torch.Tensor, output: torch.Tensor) -> bool:
-        model_name = "GPENBFR2048"
-        ort_session = self._get_model_session(model_name)
-        if not ort_session:
-            return False  # Keep the caller from reading an unwritten output buffer
-
-        io_binding = ort_session.io_binding()
-        io_binding.bind_input(
-            name="input",
-            device_type=self.models_processor.device_type,
-            device_id=self.models_processor.binding_device_id,
-            element_type=np.float32,
-            shape=(1, 3, 2048, 2048),
-            buffer_ptr=image.data_ptr(),
-        )
-        io_binding.bind_output(
-            name="output",
-            device_type=self.models_processor.device_type,
-            device_id=self.models_processor.binding_device_id,
-            element_type=np.float32,
-            shape=(1, 3, 2048, 2048),
-            buffer_ptr=output.data_ptr(),
-        )
-        # Run the model with lazy build handling
-        self._run_model_with_lazy_build_check(model_name, ort_session, io_binding)
-        return True
-
     def run_codeformer(
         self,
         image: torch.Tensor,
@@ -1092,68 +623,6 @@ class FaceRestorers:
         io_binding.bind_cpu_input("w", w)
         io_binding.bind_output(
             name="y",
-            device_type=self.models_processor.device_type,
-            device_id=self.models_processor.binding_device_id,
-            element_type=np.float32,
-            shape=(1, 3, 512, 512),
-            buffer_ptr=output.data_ptr(),
-        )
-        # Run the model with lazy build handling
-        self._run_model_with_lazy_build_check(model_name, ort_session, io_binding)
-        return True
-
-    def run_VQFR_v2(
-        self, image: torch.Tensor, output: torch.Tensor, fidelity_ratio_value: float
-    ) -> bool:
-        model_name = "VQFRv2"
-        ort_session = self._get_model_session(model_name)
-        if not ort_session:
-            return False  # Keep the caller from reading an unwritten output buffer
-
-        if not (0.0 <= fidelity_ratio_value <= 1.0):
-            raise ValueError(
-                f"fidelity_ratio_value must be in [0,1], got {fidelity_ratio_value}"
-            )
-        fidelity_ratio = torch.tensor(
-            fidelity_ratio_value,
-            dtype=torch.float32,
-            device=self.models_processor.device,
-        )
-
-        io_binding = ort_session.io_binding()
-        io_binding.bind_input(
-            name="x_lq",
-            device_type=self.models_processor.device_type,
-            device_id=self.models_processor.binding_device_id,
-            element_type=np.float32,
-            shape=tuple(image.shape),
-            buffer_ptr=image.data_ptr(),
-        )
-        io_binding.bind_input(
-            name="fidelity_ratio",
-            device_type=self.models_processor.device_type,
-            device_id=self.models_processor.binding_device_id,
-            element_type=np.float32,
-            shape=tuple(fidelity_ratio.shape),
-            buffer_ptr=fidelity_ratio.data_ptr(),
-        )
-        io_binding.bind_output(
-            "enc_feat",
-            self.models_processor.device_type,
-            self.models_processor.binding_device_id,
-        )
-        io_binding.bind_output(
-            "quant_logit",
-            self.models_processor.device_type,
-            self.models_processor.binding_device_id,
-        )
-        io_binding.bind_output(
-            "texture_dec",
-            self.models_processor.device_type,
-            self.models_processor.binding_device_id,
-        )
-        io_binding.bind_output(
-            name="main_dec",
             device_type=self.models_processor.device_type,
             device_id=self.models_processor.binding_device_id,
             element_type=np.float32,

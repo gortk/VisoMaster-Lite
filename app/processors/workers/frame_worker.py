@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING, Any, cast
 
 import torch
 from skimage import transform as trans
-import kornia.geometry.transform as kgm
 
 from torchvision.transforms import v2
 import torchvision
@@ -1003,19 +1002,3 @@ class FrameWorker(threading.Thread):
             original_face_128,
         )
 
-    @staticmethod
-    def _is_kps_valid(kps: np.ndarray, img_h: int, img_w: int) -> bool:
-        """Returns False if any keypoint is NaN, Inf, or outside image bounds."""
-        if kps is None or kps.size == 0:
-            return False
-        if np.any(np.isnan(kps)) or np.any(np.isinf(kps)):
-            return False
-
-        """
-        # WE DO NOT CHECK image bounds here anymore.
-        if np.any(kps[:, 0] < 0) or np.any(kps[:, 0] >= img_w):
-            return False
-        if np.any(kps[:, 1] < 0) or np.any(kps[:, 1] >= img_h):
-            return False
-        """
-        return True

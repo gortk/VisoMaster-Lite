@@ -119,41 +119,6 @@ class MouthActionDetector:
             return ["CPUExecutionProvider"]
         return []
 
-        def _fallbacks() -> list[Any]:
-            providers: list[Any] = []
-            if "CUDAExecutionProvider" in available:
-                providers.append("CUDAExecutionProvider")
-            providers.append("CPUExecutionProvider")
-            return providers
-
-        if requested:
-            normalized = requested.lower()
-            if (
-                normalized in {"tensorrt", "trt"}
-                and "TensorrtExecutionProvider" in available
-            ):
-                return ["TensorrtExecutionProvider", *_fallbacks()]
-            if normalized == "cuda" and "CUDAExecutionProvider" in available:
-                return ["CUDAExecutionProvider", "CPUExecutionProvider"]
-            if normalized == "cpu":
-                return ["CPUExecutionProvider"]
-
-        try:
-            from app.processors.utils import platform_support
-
-            default_provider = platform_support.default_execution_provider()
-        except Exception:  # noqa: BLE001
-            default_provider = "CPU"
-
-        if (
-            default_provider in {"TensorRT", "TensorRT-Engine"}
-            and "TensorrtExecutionProvider" in available
-        ):
-            return ["TensorrtExecutionProvider", *_fallbacks()]
-        if default_provider == "CUDA" and "CUDAExecutionProvider" in available:
-            return ["CUDAExecutionProvider", "CPUExecutionProvider"]
-        return ["CPUExecutionProvider"]
-
     # ------------------------------------------------------------------
     def _lazy_load(self) -> None:
         """Load the ONNX model and open a persistent inference session."""

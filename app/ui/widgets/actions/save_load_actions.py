@@ -22,7 +22,6 @@ from app.ui.widgets.actions import card_actions
 from app.ui.widgets.actions import list_view_actions
 from app.ui.widgets.actions import video_control_actions
 from app.ui.widgets.actions import control_actions
-from app.ui.widgets.actions import layout_actions
 from app.ui.widgets.actions import filter_actions
 from app.ui.widgets.actions import embedding_tabs_store
 from app.ui.widgets import ui_workers
@@ -35,44 +34,6 @@ if TYPE_CHECKING:
 _KV_REGISTRY_LOCK = threading.Lock()
 _KV_CACHE_LOCK = threading.RLock()
 _WORKSPACE_WRITE_LOCK = threading.Lock()
-
-
-def _repair_workspace_file_if_needed(data_filename):
-    primary = str(data_filename)
-    bak = primary + ".bak"
-    bak2 = primary + ".bak2"
-
-    primary_ok = False
-    if os.path.isfile(primary):
-        try:
-            with open(primary, "r", encoding="utf-8") as f:
-                json.load(f)
-            primary_ok = True
-        except (OSError, json.JSONDecodeError, ValueError):
-            pass
-
-    if primary_ok:
-        return True
-
-    for candidate in (bak, bak2):
-        if not os.path.isfile(candidate):
-            continue
-        try:
-            with open(candidate, "r", encoding="utf-8") as src:
-                content = src.read()
-            json.loads(content)
-        except (OSError, json.JSONDecodeError, ValueError):
-            continue
-        try:
-            with open(primary, "w", encoding="utf-8") as dst:
-                dst.write(content)
-            print(f"[WARN] Restored workspace from {candidate}")
-            return True
-        except OSError as e:
-            print(f"[ERROR] Failed to restore workspace from {candidate}: {e}")
-            return False
-
-    return False
 
 
 def _notify_workspace_load_done(main_window) -> None:
@@ -392,6 +353,23 @@ def sanitize_markers_dictionary(
     return sanitized_markers
 
 
+# Restorer models that were removed from the app. Saved workspaces / profiles that
+# still reference them are remapped to the closest remaining restorer on load.
+_REMOVED_RESTORER_REMAP = {
+    "GPEN-256": "GFPGAN-v1.4",
+    "GPEN-512": "GFPGAN-v1.4",
+    "GPEN-1024": "GFPGAN-1024",
+    "GPEN-2048": "GFPGAN-1024",
+    "VQFR-v2": "CodeFormer",
+    "OSDFace": "GFPGAN-1024",
+}
+_RESTORER_SELECTION_KEYS = (
+    "FaceRestorerTypeSelection",
+    "FaceRestorerType2Selection",
+    "FaceDetailerRestorerTypeSelection",
+)
+
+
 def sanitize_state_dictionary(loaded_dict: dict, reference_dict: dict) -> dict:
     """
     Sanitizes a loaded dictionary (parameters or controls) against a reference dictionary.
@@ -404,7 +382,10 @@ def sanitize_state_dictionary(loaded_dict: dict, reference_dict: dict) -> dict:
 
     for key, default_value in reference_dict.items():
         if key in loaded_dict:
-            sanitized_dict[key] = loaded_dict[key]
+            value = loaded_dict[key]
+            if key in _RESTORER_SELECTION_KEYS and value in _REMOVED_RESTORER_REMAP:
+                value = _REMOVED_RESTORER_REMAP[value]
+            sanitized_dict[key] = value
         else:
             sanitized_dict[key] = default_value
 
@@ -601,71 +582,6 @@ def open_embeddings_from_file(main_window: "MainWindow"):
             states[idx]["filename"] = main_window.loaded_embedding_filename or ""
             states[idx]["list_widget"] = main_window.inputEmbeddingsList
             list_view_actions.update_active_embedding_tab_title(main_window)
-
-
-def load_embeddings_into_current_tab(
-    main_window: "MainWindow", embedding_filename: str
-) -> bool:
-    """Load an embeddings JSON into the active tab (no file dialog)."""
-    if not embedding_filename or not os.path.isfile(embedding_filename):
-        return False
-
-    try:
-        with open(embedding_filename, "r", encoding="utf-8") as embed_file:
-            embeddings_list = json.load(embed_file)
-            card_actions.clear_merged_embeddings(main_window)
-
-            for embed_data in embeddings_list:
-                embedding_store = embed_data.get("embedding_store", {})
-                for recogn_model, embed in embedding_store.items():
-                    embedding_store[recogn_model] = np.array(embed)
-
-                embedding_id = str(uuid.uuid1().int)
-                list_view_actions.create_and_add_embed_button_to_list(
-                    main_window,
-                    embed_data["name"],
-                    embedding_store,
-                    embedding_id=embedding_id,
-                    tags=embed_data.get("tags"),
-                )
-
-                if embedding_id in main_window.merged_embeddings:
-                    embed_button = main_window.merged_embeddings[embedding_id]
-                    kv_map_path = embed_data.get("kv_map")
-                    if kv_map_path and os.path.exists(kv_map_path):
-                        try:
-                            payload = torch.load(
-                                kv_map_path, map_location="cpu", weights_only=False
-                            )
-                            remember_loaded_kv_payload(main_window, payload, kv_map_path)
-                            if isinstance(payload, dict):
-                                if "kv_map_list" in payload:
-                                    embed_button.kv_map_list = payload["kv_map_list"]
-                                else:
-                                    embed_button.kv_map = payload.get("kv_map")
-                            else:
-                                embed_button.kv_map = payload
-                        except Exception as e:
-                            print(
-                                f"[ERROR] Error loading K/V map for "
-                                f"{embed_data.get('name')}: {e}"
-                            )
-
-        main_window.loaded_embedding_filename = embedding_filename
-
-        tabs = getattr(main_window, "embeddingTabs", None)
-        states = getattr(main_window, "embedding_tab_states", None)
-        if tabs is not None and states:
-            idx = tabs.currentIndex()
-            if 0 <= idx < len(states):
-                states[idx]["embeddings"] = main_window.merged_embeddings
-                states[idx]["filename"] = embedding_filename
-                states[idx]["list_widget"] = main_window.inputEmbeddingsList
-                list_view_actions.update_active_embedding_tab_title(main_window)
-        return True
-    except Exception as e:
-        print(f"[ERROR] Failed to load embeddings from {embedding_filename}: {e}")
-        return False
 
 
 def save_embeddings_to_file(main_window: "MainWindow", save_as=False):
@@ -1075,7 +991,6 @@ def _workspace_load_begin(main_window, data, data_filename):
                 continue
 
         from app.ui.widgets.actions import target_videos_list_actions
-        from app.ui.widgets import ui_workers
 
         main_window.video_loader_worker = ui_workers.TargetMediaLoaderWorker(
             main_window=main_window,
@@ -1142,7 +1057,6 @@ def _workspace_after_targets(main_window, data, data_filename):
                 main_window._workspace_failed_keys.add("input_faces_data")
                 continue
 
-        from app.ui.widgets import ui_workers
 
         main_window.input_faces_loader_worker = ui_workers.InputFacesLoaderWorker(
             main_window=main_window,

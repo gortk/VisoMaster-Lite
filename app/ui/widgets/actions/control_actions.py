@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 import os
 from pathlib import Path
 import traceback
@@ -9,7 +9,6 @@ from torchvision.transforms import v2
 from PIL import Image
 
 from PySide6 import QtWidgets
-from PySide6 import QtCore
 import qdarktheme
 
 if TYPE_CHECKING:
@@ -72,7 +71,6 @@ def clear_gpu_memory(main_window: "MainWindow"):
 
     def _err(exc):
         print(f"[ERROR] clear_gpu_memory: {exc}")
-        import traceback
         traceback.print_exc()
 
     main_window.ui_task_runner.submit(_worker, on_done=_finish, on_err=_err)
@@ -138,7 +136,6 @@ def change_execution_provider(main_window: "MainWindow", new_provider: str | Non
 
     def _err(exc):
         print(f"[ERROR] change_execution_provider: {exc}")
-        import traceback
         traceback.print_exc()
         if provider_widget is not None:
             try:
@@ -219,14 +216,6 @@ def change_theme(main_window: "MainWindow", new_theme):
     main_window._vram_high_style_active = None
     common_widget_actions.update_gpu_memory_progressbar(main_window)
     main_window.update()
-
-
-def toggle_virtualcam(main_window: "MainWindow", toggle_value=False):
-    video_processor = main_window.video_processor
-    if toggle_value:
-        video_processor.enable_virtualcam()
-    else:
-        video_processor.disable_virtualcam()
 
 
 def enable_virtualcam(main_window: "MainWindow", backend):
@@ -769,7 +758,6 @@ def _purge_inactive_expression_backend(main_window: "MainWindow") -> None:
     def _err(exc):
         main_window._expression_backend_unload_in_flight = False
         print(f"[ERROR] unload expression back-end models: {exc}")
-        import traceback
 
         traceback.print_exc()
         common_widget_actions.update_gpu_memory_progressbar(main_window)
@@ -878,11 +866,6 @@ def apply_face_reaging(main_window: "MainWindow", *_args) -> None:
         return
 
     def _worker():
-        import traceback
-        import numpy as np
-        import torch
-        from torchvision.transforms import v2
-        from PIL import Image
         from app.processors.models_data import arcface_mapping_model_dict
 
         models_processor = main_window.models_processor
@@ -956,7 +939,6 @@ def apply_face_reaging(main_window: "MainWindow", *_args) -> None:
 
     def _err(exc):
         print(f"[ERROR] apply_face_reaging: {exc}")
-        import traceback
         traceback.print_exc()
 
     main_window.ui_task_runner.submit(_worker, on_done=_finish, on_err=_err)
@@ -1130,7 +1112,6 @@ def handle_sort_embeddings_az_toggle(
         list_view_actions.sort_embeddings_list_az(main_window)
     except Exception as e:
         print(f"[ERROR] sort embeddings: {e}")
-        import traceback
 
         traceback.print_exc()
 
@@ -1288,9 +1269,3 @@ def handle_auto_load_target_folder_toggle(main_window: "MainWindow", enabled: bo
     list_view_actions.set_target_folder_auto_watch(main_window, watch_enabled)
 
 
-def on_target_folder_path_changed(main_window: "MainWindow"):
-    """Re-bind watcher when the target folder path changes."""
-    from app.ui.widgets.actions import list_view_actions
-
-    enabled = bool(main_window.control.get("AutoLoadTargetFolderToggle", False))
-    list_view_actions.set_target_folder_auto_watch(main_window, enabled)

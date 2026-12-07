@@ -6,7 +6,6 @@ import os
 from pathlib import Path
 import traceback
 
-from PySide6.QtCore import QPoint
 from PySide6.QtWidgets import QMenu
 import cv2
 import numpy
@@ -385,10 +384,6 @@ def find_exclude_segment_end(main_window: "MainWindow", frame_number: int) -> in
                     max_end = e
                     changed = True
     return max_end
-
-
-def is_frame_in_excluded_segment(main_window: "MainWindow", frame_number: int) -> bool:
-    return find_exclude_segment_end(main_window, frame_number) is not None
 
 
 def apply_exclude_segments(
@@ -968,7 +963,6 @@ def _replay_pending_target_media_refresh(main_window: "MainWindow") -> None:
 
     state["pending_target_media_refresh"] = False
     filter_actions.filter_target_videos(main_window)
-    from app.ui.widgets.actions import list_view_actions
 
 def _get_ui_object_enabled_state(widget) -> bool:
     if widget is None:
@@ -1512,22 +1506,6 @@ def rewind_video_slider_by_n_frames(main_window: "MainWindow", n=None):
             suppress_raw_preview=suppress_flash
         )
 
-
-def delete_all_markers(main_window: "MainWindow"):
-    """Clears all slider marker overlays and marker dictionaries without removing job pairs."""
-    main_window.videoSeekSlider.markers = set()
-    main_window.videoSeekSlider.markers_sorted = []
-    main_window.videoSeekSlider.issue_markers = set()
-    main_window.videoSeekSlider.issue_markers_sorted = []
-    main_window.videoSeekSlider.dropped_markers = set()
-    main_window.videoSeekSlider.dropped_markers_sorted = []
-    main_window.videoSeekSlider.update()
-    main_window.markers.clear()
-    main_window.segments.clear()
-    main_window.issue_frames_by_face.clear()
-    main_window.issue_frames.clear()
-    main_window.dropped_frames.clear()
-    update_drop_frame_button_label(main_window)
 
 def fit_view_to_current_image(main_window: "MainWindow"):
     layout_actions.fit_image_to_view_onchange(main_window)

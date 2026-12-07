@@ -96,43 +96,7 @@ MODELS_TOGGLE_MAP: Dict[str, List[ToggleDef]] = {
         ToggleDef("FaceRestorerEnableToggle", ToggleScope.PER_FACE),
         ToggleDef("FaceRestorerEnable2Toggle", ToggleScope.PER_FACE),
     ],
-    "GPENBFR256": [
-        ToggleDef("FaceRestorerEnableToggle", ToggleScope.PER_FACE),
-        ToggleDef("FaceRestorerEnable2Toggle", ToggleScope.PER_FACE),
-    ],
-    "GPENBFR512": [
-        ToggleDef("FaceRestorerEnableToggle", ToggleScope.PER_FACE),
-        ToggleDef("FaceRestorerEnable2Toggle", ToggleScope.PER_FACE),
-    ],
-    "GPENBFR1024": [
-        ToggleDef("FaceRestorerEnableToggle", ToggleScope.PER_FACE),
-        ToggleDef("FaceRestorerEnable2Toggle", ToggleScope.PER_FACE),
-    ],
-    "GPENBFR2048": [
-        ToggleDef("FaceRestorerEnableToggle", ToggleScope.PER_FACE),
-        ToggleDef("FaceRestorerEnable2Toggle", ToggleScope.PER_FACE),
-    ],
     "RestoreFormerPlusPlus": [
-        ToggleDef("FaceRestorerEnableToggle", ToggleScope.PER_FACE),
-        ToggleDef("FaceRestorerEnable2Toggle", ToggleScope.PER_FACE),
-    ],
-    "VQFRv2": [
-        ToggleDef("FaceRestorerEnableToggle", ToggleScope.PER_FACE),
-        ToggleDef("FaceRestorerEnable2Toggle", ToggleScope.PER_FACE),
-    ],
-    "OSDFacePromptEncoder": [
-        ToggleDef("FaceRestorerEnableToggle", ToggleScope.PER_FACE),
-        ToggleDef("FaceRestorerEnable2Toggle", ToggleScope.PER_FACE),
-    ],
-    "OSDFaceVAEEncoder": [
-        ToggleDef("FaceRestorerEnableToggle", ToggleScope.PER_FACE),
-        ToggleDef("FaceRestorerEnable2Toggle", ToggleScope.PER_FACE),
-    ],
-    "OSDFaceUNet": [
-        ToggleDef("FaceRestorerEnableToggle", ToggleScope.PER_FACE),
-        ToggleDef("FaceRestorerEnable2Toggle", ToggleScope.PER_FACE),
-    ],
-    "OSDFaceVAEDecoder": [
         ToggleDef("FaceRestorerEnableToggle", ToggleScope.PER_FACE),
         ToggleDef("FaceRestorerEnable2Toggle", ToggleScope.PER_FACE),
     ],

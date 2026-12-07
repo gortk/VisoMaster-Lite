@@ -54,7 +54,6 @@ def has_mps() -> bool:
 def has_tensorrt() -> bool:
     """True when the TensorRT python bindings import."""
     try:
-        import tensorrt  # noqa: F401
 
         return True
     except Exception:

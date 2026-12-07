@@ -19,7 +19,6 @@ from app.helpers import embedding_tags
 from app.ui.widgets.actions import common_actions as common_widget_actions
 from app.ui.widgets.actions import filter_actions
 from app.ui.widgets.actions import target_videos_list_actions
-from app.ui.widgets.settings_layout_data import CAMERA_BACKENDS
 from app.processors.video_utils.issue_scanner import IssueScanner
 from collections import deque
 

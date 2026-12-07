@@ -107,7 +107,7 @@ class FaceDetailer:
         if blend == 0.0 or max_faces == 0 or min_face_px > max_face_px:
             return img_chw_uint8
         restorer_type = str(
-            control.get("FaceDetailerRestorerTypeSelection", "GPEN-1024")
+            control.get("FaceDetailerRestorerTypeSelection", "GFPGAN-1024")
         )
         fidelity = float(control.get("FaceDetailerFidelityDecimalSlider", 0.9))
         detect_score = float(control.get("FaceDetailerDetectScoreSlider", 50)) / 100.0
@@ -115,10 +115,6 @@ class FaceDetailer:
         # Reuse the selected detector; switching models would evict the pipeline's
         # resident detector. Keep detection state local to this frame snapshot.
         detect_mode = str(control.get("DetectorModelSelection", "RetinaFace"))
-        osdface_timestep = int(control.get("FaceDetailerOSDFaceTimestepSlider", 399))
-        osdface_latent = float(
-            control.get("FaceDetailerOSDFaceLatentStrengthDecimalSlider", 1.0)
-        )
 
         # --- Detect faces on the finished frame ---
         try:
@@ -186,8 +182,6 @@ class FaceDetailer:
                     fidelity=fidelity,
                     detect_score=detect_score,
                     color_match=color_match,
-                    osdface_timestep=osdface_timestep,
-                    osdface_latent=osdface_latent,
                 )
                 if did_refine:
                     refined_count += 1
@@ -224,8 +218,6 @@ class FaceDetailer:
         fidelity: float,
         detect_score: float,
         color_match: bool,
-        osdface_timestep: int,
-        osdface_latent: float,
     ) -> tuple[torch.Tensor, bool]:
         img_h, img_w = int(frame.shape[1]), int(frame.shape[2])
 
@@ -273,8 +265,6 @@ class FaceDetailer:
             detect_score,
             kps_crop,
             slot_id=DETAILER_RESTORER_SLOT_ID,
-            osdface_timestep=osdface_timestep,
-            osdface_latent_strength=osdface_latent,
         )
         if refined_canvas is None or refined_canvas is crop_canvas:
             return frame, False

@@ -1357,16 +1357,6 @@ def _existing_target_media_paths(main_window: "MainWindow") -> set[str]:
     return paths
 
 
-def _collect_watch_dirs(folder: str, recursive: bool) -> list[str]:
-    folder = os.path.abspath(folder)
-    dirs = [folder]
-    if recursive:
-        for dirpath, dirnames, _ in os.walk(folder):
-            for d in dirnames:
-                dirs.append(os.path.abspath(os.path.join(dirpath, d)))
-    return dirs
-
-
 def _is_target_media_file_stable(main_window: "MainWindow", path: str) -> bool:
     """True once ``path`` has been observed at the same non-zero size across
     two consecutive scans.

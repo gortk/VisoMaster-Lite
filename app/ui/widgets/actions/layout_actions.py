@@ -10,7 +10,6 @@ from app.ui.widgets.actions import common_actions as common_widget_actions
 from app.ui.widgets.actions import graphics_view_actions
 from app.ui.widgets.actions import list_view_actions
 from app.ui.widgets.actions import save_load_actions
-from app.ui.widgets.actions import video_control_actions
 from app.ui.widgets import widget_components
 
 # from app.UI.Widgets.WidgetComponents import *

@@ -118,9 +118,6 @@ class _FirstRunTimedSession(onnxruntime.InferenceSession):
     _vm_first_run_claimed = False
     _vm_claim_lock = threading.Lock()
 
-    def _vm_attach_first_run_hook(self, hook) -> None:
-        self._vm_first_run_hook = hook
-
     def _vm_timed(self, fn, *args, **kwargs):
         hook = self._vm_first_run_hook
         if hook is None or self._vm_first_run_claimed:
@@ -1343,7 +1340,7 @@ class ModelsProcessor(QtCore.QObject):
 
                 if (
                     _is_truthy(p.get("FaceDetailerEnableToggle", False))
-                    and p.get("FaceDetailerRestorerTypeSelection", "GPEN-1024")
+                    and p.get("FaceDetailerRestorerTypeSelection", "GFPGAN-1024")
                     == expected_combo
                 ):
                     return True
@@ -1514,15 +1511,6 @@ class ModelsProcessor(QtCore.QObject):
                     self.unload_dfm_model(model_name, force_immediate=True)
                 elif data["type"] == "kv":
                     self.face_denoiser.unload_kv_extractor(force_immediate=True)
-
-    def showModelLoadingProgressBar(self):
-        """Shows the model-loading progress dialog in the UI."""
-        self.main_window.model_load_dialog.show()
-
-    def hideModelLoadProgressBar(self):
-        """Closes the model-loading progress dialog if it is open."""
-        if self.main_window.model_load_dialog:
-            self.main_window.model_load_dialog.close()
 
     def set_number_of_threads(self, value):
         """Sets the ONNX thread count. TRT engine reloading is no longer needed here."""

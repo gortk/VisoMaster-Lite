@@ -3,7 +3,6 @@
 from __future__ import annotations
 from dataclasses import dataclass, field
 import threading
-import numpy as np
 
 # Minimum pixel span of the mouth (corners) to trust the ratio calculation.
 # Lowered to 4.0 (was 8.0) to handle small/distant faces without false None returns.
@@ -12,41 +11,6 @@ MIN_MOUTH_SPAN_PX: float = 4.0
 # Number of consecutive None-ratio frames while active before starting EMA decay.
 # At 30 fps this is ~1.5 s of occlusion before the feature begins to fade out.
 OCCLUSION_TIMEOUT_FRAMES: int = 45
-
-
-def compute_lip_open_ratio_203(kps: np.ndarray | None) -> float | None:
-    """Compute lip-open ratio using 203-point landmarks.
-
-    Uses the same pairs as faceutil.calc_lip_close_ratio:
-      vertical distance: kps[90] ↔ kps[102]
-      horizontal span:   kps[48] ↔ kps[66]
-
-    Returns None when landmarks are unavailable or the face is too small.
-    """
-    if kps is None or len(kps) < 203:
-        return None
-    span = float(np.linalg.norm(kps[48] - kps[66]))
-    if span < MIN_MOUTH_SPAN_PX:
-        return None
-    vert = float(np.linalg.norm(kps[90] - kps[102]))
-    return vert / (span + 1e-6)
-
-
-def compute_lip_open_ratio_68(kps: np.ndarray | None) -> float | None:
-    """Compute lip-open ratio using 68-point landmarks.
-
-    vertical distance: kps[62] ↔ kps[66]
-    horizontal span:   kps[48] ↔ kps[54]
-
-    Returns None when landmarks are unavailable or the face is too small.
-    """
-    if kps is None or len(kps) < 68:
-        return None
-    span = float(np.linalg.norm(kps[48] - kps[54]))
-    if span < MIN_MOUTH_SPAN_PX:
-        return None
-    vert = float(np.linalg.norm(kps[62] - kps[66]))
-    return vert / (span + 1e-6)
 
 
 @dataclass

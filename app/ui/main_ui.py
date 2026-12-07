@@ -910,64 +910,6 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             ext=".pt",
         )
 
-    def handle_reference_kv_file_change(self, new_kv_file_name: str):
-        self.control["ReferenceKVTensorsSelection"] = new_kv_file_name
-        self.previous_kv_file_selection = new_kv_file_name
-
-        if not new_kv_file_name or new_kv_file_name == "No K/V tensor files found":
-            with self.models_processor.model_lock:
-                self.current_kv_tensors_map = None
-            self._refresh_after_kv_load(False)
-            return
-
-        kv_file_path = (
-            self.actual_models_dir_path / "reference_kv_data" / new_kv_file_name
-        )
-        if not kv_file_path.exists():
-            print(f"[ERROR] K/V tensor file not found: {kv_file_path}")
-            with self.models_processor.model_lock:
-                self.current_kv_tensors_map = None
-            self._refresh_after_kv_load(False)
-            return
-
-        self.model_loading_signal.emit()
-
-        def _worker():
-            kv_payload = torch.load(kv_file_path, map_location="cpu", weights_only=True)
-            return kv_payload.get("kv_map")
-
-        def _finish(kv_map):
-            with self.models_processor.model_lock:
-                self.current_kv_tensors_map = kv_map
-            if kv_map:
-                print(
-                    f"[INFO] Successfully loaded K/V map from {new_kv_file_name} "
-                    f"for {len(kv_map)} layers."
-                )
-            else:
-                print(f"[WARN] 'kv_map' not found in {new_kv_file_name}.")
-            self.model_loaded_signal.emit()
-            self._refresh_after_kv_load(bool(kv_map))
-
-        def _err(exc):
-            print(f"[ERROR] Error loading K/V tensor file {kv_file_path}: {exc}")
-            with self.models_processor.model_lock:
-                self.current_kv_tensors_map = None
-            self.model_loaded_signal.emit()
-            self._refresh_after_kv_load(False)
-
-        self.ui_task_runner.submit(_worker, on_done=_finish, on_err=_err)
-
-    def _refresh_after_kv_load(self, kv_loaded: bool):
-        if not kv_loaded:
-            return
-        if (
-            self.control.get("DenoiserUNetEnableBeforeRestorersToggle", False)
-            or self.control.get("DenoiserAfterFirstRestorerToggle", False)
-            or self.control.get("DenoiserAfterRestorersToggle", False)
-        ):
-            common_widget_actions.refresh_frame(self)
-
     @QtCore.Slot(str, str)
     def show_build_dialog(self, title, text):
         """
@@ -1021,28 +963,6 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         """Let the splash repaint between the slow start-up stages."""
         if getattr(self, "_loading_splash", None) is not None:
             QtWidgets.QApplication.processEvents()
-
-    @QtCore.Slot(list)
-    def handle_unload_request(self, model_names: list):
-        """Unloads models requested by a worker thread, keeping essential ones."""
-        current_swapper = self.control.get("FaceSwapperTypeSelection", "Inswapper128")
-        active_arcface_model = self.function_worker.get_arcface_model(current_swapper)
-
-        print(f"[INFO] Unload request for: {model_names}")
-        print(f"[INFO] Keeping active model: {active_arcface_model}")
-
-        for model_name in model_names:
-            # Do not unload the recognition model for the currently selected swapper
-            if model_name == active_arcface_model:
-                continue
-            # Special case: CSCS uses two models, keep both if it's active
-            if model_name == "CSCSIDArcFace" and active_arcface_model == "CSCSArcFace":
-                continue
-
-            self.models_processor.unload_model(model_name)
-
-        # After unloading, refresh the VRAM display
-        common_widget_actions.update_gpu_memory_progressbar(self)
 
     def resizeEvent(self, event: QtGui.QResizeEvent):
         super().resizeEvent(event)
@@ -2040,9 +1960,6 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         else:
             self._sync_viewer_menu_actions()
 
-    def _sync_face_mask_button_presentation(self):
-        return
-
     def _connect_mask_show_selection_sync(self):
         if getattr(self, "_mask_show_selection_sync_installed", False):
             return
@@ -2565,26 +2482,6 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         ):
             for j in range(layout.count()):
                 layout.setStretch(j, 1 if j == index else 0)
-
-    def _find_embeddings_plus_button(self):
-        """The '+' that adds a new embeddings tab (corner widget or plain button)."""
-        tab = self.inputEmbeddingsList.parentWidget()
-        while tab is not None and not isinstance(tab, QtWidgets.QTabWidget):
-            tab = tab.parentWidget()
-        if tab is not None:
-            for corner in (QtCore.Qt.Corner.TopRightCorner, QtCore.Qt.Corner.TopLeftCorner):
-                w = tab.cornerWidget(corner)
-                if w is not None:
-                    tab.setCornerWidget(None, corner)
-                    return w
-        media = getattr(self, "mediaControlsCenterWidget", None)
-        for root in (self.facesPanelGroupBox, self):
-            for b in root.findChildren(QtWidgets.QAbstractButton):
-                if (b.text() or "").strip() == "+" and not (
-                    media is not None and media.isAncestorOf(b)
-                ):
-                    return b
-        return None
 
     def _install_dynamic_sizing(self):
         """Make the preview and the embeddings list follow the window size."""

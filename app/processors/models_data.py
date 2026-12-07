@@ -16,7 +16,7 @@ os.makedirs(refldm_ckpts_path, exist_ok=True)
 # ONNX files. Creating them here makes the destinations exist regardless of how
 # the models arrive (download vs. copy-in). The downloader also makes parent
 # dirs on demand, so this is belt-and-suspenders.
-for _subfolder in ("alphaface", "liveportrait_onnx", "performrecast_onnx", "osdface"):
+for _subfolder in ("alphaface", "liveportrait_onnx", "performrecast_onnx"):
     os.makedirs(models_dir / _subfolder, exist_ok=True)
 
 assets_repo = "https://github.com/visomaster/visomaster-assets/releases/download"
@@ -25,7 +25,6 @@ alphaface_repo = (
 )
 tufa_repo = "https://github.com/Glat0s/TUFA-onnx/releases/download/v0.0.1"
 orformer_repo = "https://github.com/Glat0s/ORFormer-onnx/releases/download/v0.0.1"
-osdface_repo = "https://github.com/Glat0s/OSDFace-onnx/releases/download/v0.0.1"
 # HRFFA and its DEIMv2-Wholebody49 head detector are linked straight at the
 # author's release instead of being re-hosted like tufa_repo / orformer_repo.
 # HRFFA ships the students under MIT but asks distributors to check the
@@ -275,27 +274,14 @@ landmark_point_counts = {
 
 # Mapping of composite pipelines to their constituent ONNX session identifiers.
 # Enables ModelsProcessor to recursively unload multi-network pipelines cleanly.
-compound_models_mapping: dict[str, tuple[str, ...]] = {
-    "OSDFace": (
-        "OSDFacePromptEncoder",
-        "OSDFaceVAEEncoder",
-        "OSDFaceUNet",
-        "OSDFaceVAEDecoder",
-    ),
-}
+compound_models_mapping: dict[str, tuple[str, ...]] = {}
 
 # Authoritative mapping between UI restorer selections and models_data identifiers.
 restorer_model_mapping: dict[str, str] = {
     "GFPGAN-v1.4": "GFPGANv1.4",
     "GFPGAN-1024": "GFPGAN1024",
     "CodeFormer": "CodeFormer",
-    "GPEN-256": "GPENBFR256",
-    "GPEN-512": "GPENBFR512",
-    "GPEN-1024": "GPENBFR1024",
-    "GPEN-2048": "GPENBFR2048",
     "RestoreFormer++": "RestoreFormerPlusPlus",
-    "VQFR-v2": "VQFRv2",
-    "OSDFace": "OSDFace",
 }
 
 # Models listed here get trt_fp16_enable=True on the TensorRT EP.
@@ -360,13 +346,8 @@ fp16_safe_models_list = [
     "FaceLandmark478",
     "FaceBlendShapes",
     # --- Restorers ---
-    "GPENBFR256",
-    "GPENBFR512",
     "CodeFormer",
-    "VQFRv2",
     "RestoreFormerPlusPlus",
-    "OSDFacePromptEncoder",
-    "OSDFaceVAEEncoder",
     # --- Recognition ---
     "Inswapper128ArcFace",
     "SimSwapArcFace",
@@ -430,7 +411,7 @@ recast_model_names = (
 RECAST_CUDA_ARENA_SAME_AS_REQUESTED = True
 
 # OPTIONAL. Cap (in bytes) for the TensorRT workspace pool of the Recast engines.
-# ModelsProcessor uses 40 % of total VRAM for every engine (4 GB on a 10 GB card).
+# ModelsProcessor uses 20 % of total VRAM for every engine (2 GB on a 10 GB card).
 # A lower cap forbids scratch-hungry tactics, which can shrink the engine's runtime
 # memory. It only applies when an engine is (re)built: delete the matching files in
 # tensorrt-engines/ to rebuild. None = keep the global value.
@@ -765,99 +746,16 @@ models_list: list[dict[str, Any]] = [
         "url": "https://github.com/Glat0s/GFPGAN-1024-onnx/releases/download/v0.0.1/gfpgan-1024.onnx",
     },
     {
-        "model_name": "GPENBFR256",
-        "local_path": f"{models_dir}/GPEN-BFR-256.onnx",
-        "hash": "aa5bd3ab238640a378c59e4a560f7a7150627944cf2129e6311ae4720e833271",
-        "url": f"{assets_repo}/v0.1.0/GPEN-BFR-256.onnx",
-    },
-    {
-        "model_name": "GPENBFR512",
-        "local_path": f"{models_dir}/GPEN-BFR-512.onnx",
-        "hash": "0960f836488735444d508b588e44fb5dfd19c68fde9163ad7878aa24d1d5115e",
-        "url": f"{assets_repo}/v0.1.0/GPEN-BFR-512.onnx",
-    },
-    {
-        "model_name": "GPENBFR1024",
-        "local_path": f"{models_dir}/GPEN-BFR-1024.onnx",
-        "hash": "cec8892093d7b99828acde97bf231fb0964d3fb11b43f3b0951e36ef1e192a3e",
-        "url": f"{assets_repo}/v0.1.0/GPEN-BFR-1024.onnx",
-    },
-    {
-        "model_name": "GPENBFR2048",
-        "local_path": f"{models_dir}/GPEN-BFR-2048.onnx",
-        "hash": "d0229ff43f979c360bd19daa9cd0ce893722d59f41a41822b9223ebbe4f89b3e",
-        "url": f"{assets_repo}/v0.1.0/GPEN-BFR-2048.onnx",
-    },
-    {
         "model_name": "CodeFormer",
         "local_path": f"{models_dir}/codeformer_fp16.onnx",
         "hash": "9c3ae2ce2de616815815628f966cdef5d9466722434a1be00c0785ec92e2a94f",
         "url": f"{assets_repo}/v0.1.0/codeformer_fp16.onnx",
     },
     {
-        "model_name": "VQFRv2",
-        "local_path": f"{models_dir}/VQFRv2.fp16.onnx",
-        "hash": "30c3d854c8e5c8abaf9c83c00d2466b7c3f64865d7b3b8596f56714a717ffd6f",
-        "url": f"{assets_repo}/v0.1.0/VQFRv2.fp16.onnx",
-    },
-    {
         "model_name": "RestoreFormerPlusPlus",
         "local_path": f"{models_dir}/RestoreFormerPlusPlus.fp16.onnx",
         "hash": "e5df99ed4f501be2009ed8e708f407dd26ac400c55a43a01d8c8c157bc475b3f",
         "url": f"{assets_repo}/v0.1.0/RestoreFormerPlusPlus.fp16.onnx",
-    },
-    {
-        "model_name": "OSDFacePromptEncoder",
-        "local_path": f"{models_dir}/osdface/prompt_encoder.onnx",
-        "hash": "83187cb142963151ff8abb7454e119e0a7e248e17c03c8deaa9a14bd6ba8f2a9",
-        "url": f"{osdface_repo}/prompt_encoder.onnx",
-    },
-    {
-        "model_name": "OSDFaceVAEEncoder",
-        "local_path": f"{models_dir}/osdface/vae_encoder.onnx",
-        "hash": "95f6d278737a864b02f99e51ac8cd00bdfb6c0b515b6d157470689fe0257dfa7",
-        "url": f"{osdface_repo}/vae_encoder.onnx",
-    },
-    {
-        "model_name": "OSDFaceUNet",
-        "local_path": f"{models_dir}/osdface/unet.onnx",
-        "hash": "b14bdaa36274da7f80f1a628aecbf7a9029239dad6223918432a16430e15c9e4",
-        "url": f"{osdface_repo}/unet.onnx",
-    },
-    {
-        "model_name": "OSDFaceUNetData",
-        "local_path": f"{models_dir}/osdface/unet.onnx.data",
-        "hash": "89a8ed18e13a5254874d567f6fc3607363af0103b249679951f167b6580bcc2c",
-        "multipart_zip": {
-            "member": "unet.onnx.data",
-            "hash": "ced4b8a667a54f92b1ac149f8f5006c7b7eb4770d8301f82aaea34ec281b51cf",
-            "parts": [
-                {
-                    "model_name": "OSDFaceUNetDataZip001",
-                    "local_path": f"{models_dir}/osdface/unet.onnx.data.zip.001",
-                    "hash": "e23d1a35c93ede05d00a78359381b5804368b7951596244a502dd92856e9eea3",
-                    "url": f"{osdface_repo}/unet.onnx.data.zip.001",
-                },
-                {
-                    "model_name": "OSDFaceUNetDataZip002",
-                    "local_path": f"{models_dir}/osdface/unet.onnx.data.zip.002",
-                    "hash": "7a404682246d84ed3d5f0e3ab8b24f062bc3d723c79e701bcec440473fb4b9d1",
-                    "url": f"{osdface_repo}/unet.onnx.data.zip.002",
-                },
-            ],
-        },
-    },
-    {
-        "model_name": "OSDFaceVAEDecoder",
-        "local_path": f"{models_dir}/osdface/vae_decoder.onnx",
-        "hash": "d3ac89733f86e445b3d106e801860455cb5f44f289c12cc4673c0dfccff4e051",
-        "url": f"{osdface_repo}/vae_decoder.onnx",
-    },
-    {
-        "model_name": "OSDFaceScheduler",
-        "local_path": f"{models_dir}/osdface/scheduler.json",
-        "hash": "fa7586cae137df656b274b2fdbfb551e95bc9fe42334354007c2ba13db6fd0c7",
-        "url": f"{osdface_repo}/scheduler.json",
     },
     {
         "model_name": "RealEsrganx2Plus",

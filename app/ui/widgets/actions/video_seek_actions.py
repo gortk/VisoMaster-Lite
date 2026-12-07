@@ -163,22 +163,6 @@ class TimelineSeekSlider(QtWidgets.QSlider):
             return True
         return False
 
-    def add_issue_marker_and_paint(self, value=None):
-        if value is None or isinstance(value, bool):
-            value = self.value()
-        if self.minimum() <= value <= self.maximum() and self._add_sorted_marker(
-            self.issue_markers, self.issue_markers_sorted, value
-        ):
-            self.update()
-
-    def remove_issue_marker_and_paint(self, value=None):
-        if value is None or isinstance(value, bool):
-            value = self.value()
-        if self._remove_sorted_marker(
-            self.issue_markers, self.issue_markers_sorted, value
-        ):
-            self.update()
-
     def add_dropped_marker_and_paint(self, value=None):
         if value is None or isinstance(value, bool):
             value = self.value()

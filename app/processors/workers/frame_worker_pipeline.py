@@ -2056,10 +2056,6 @@ class PipelineProcessor:
                 control["DetectorScoreSlider"],
                 kps_ref,
                 slot_id=1,
-                osdface_timestep=parameters.get("OSDFaceTimestepSlider", 399),
-                osdface_latent_strength=parameters.get(
-                    "OSDFaceLatentStrengthDecimalSlider", 1.0
-                ),
             )
         else:
             swap_restorecalc = swap.clone()
@@ -2461,10 +2457,6 @@ class PipelineProcessor:
                 control["DetectorScoreSlider"],
                 kps_ref,
                 slot_id=2,
-                osdface_timestep=parameters.get("OSDFaceTimestep2Slider", 399),
-                osdface_latent_strength=parameters.get(
-                    "OSDFaceLatentStrength2DecimalSlider", 1.0
-                ),
             )
             swap = self._apply_restorer_with_auto(
                 swap,
@@ -2971,10 +2963,6 @@ class PipelineProcessor:
                 control["DetectorScoreSlider"],
                 kps_ref,
                 slot_id=2,
-                osdface_timestep=parameters.get("OSDFaceTimestep2Slider", 399),
-                osdface_latent_strength=parameters.get(
-                    "OSDFaceLatentStrength2DecimalSlider", 1.0
-                ),
             )
             swap = self._apply_restorer_with_auto(
                 swap,
@@ -3960,28 +3948,3 @@ class PipelineProcessor:
 
         return warped
 
-    @torch.no_grad()
-    def analyze_image(self, image):
-        image = image.float() / 255.0
-        C, H, W = image.shape
-        grayscale = torch.mean(image, dim=0, keepdim=True)
-        analysis = {}
-        fft = torch.fft.fft2(grayscale)
-        high_freq_energy = torch.mean(torch.abs(fft))
-        analysis["jpeg_artifacts"] = min(high_freq_energy.item() / 50, 1.0)
-        median_filtered = F.avg_pool2d(grayscale, 3, stride=1, padding=1)
-        noise_map = torch.abs(grayscale - median_filtered)
-        sp_noise = torch.mean((noise_map > 0.1).float())
-        analysis["salt_pepper_noise"] = min(sp_noise.item() * 10, 1.0)
-        local_var = F.avg_pool2d(grayscale**2, 5, stride=1, padding=2) - (
-            F.avg_pool2d(grayscale, 5, stride=1, padding=2) ** 2
-        )
-        speckle_noise = torch.mean(local_var)
-        analysis["speckle_noise"] = min(speckle_noise.item() * 50, 1.0)
-
-        laplace_edges = F.conv2d(grayscale.unsqueeze(0), self.kernel_lap, padding=1)
-        edge_strength = torch.mean(torch.abs(laplace_edges))
-        analysis["blur"] = 1.0 - min(edge_strength.item() * 5, 1.0)
-        contrast = grayscale.std()
-        analysis["low_contrast"] = 1.0 - min(contrast.item() * 10, 1.0)
-        return analysis

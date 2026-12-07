@@ -18,28 +18,16 @@ COMMON_LAYOUT_DATA: Any = {
                 "GFPGAN-v1.4",
                 "GFPGAN-1024",
                 "CodeFormer",
-                "GPEN-256",
-                "GPEN-512",
-                "GPEN-1024",
-                "GPEN-2048",
                 "RestoreFormer++",
-                "VQFR-v2",
-                "OSDFace",
             ],
             "help": (
                 "Select the model type for face restoration.\n\n"
                 "Models (lightest → heaviest VRAM):\n"
-                "• GPEN-256 — Fast; small/low-detail faces (~1–2 GB)\n"
                 "• GFPGAN-v1.4 — General-purpose; natural results (~2–3 GB)\n"
                 "• CodeFormer — Degraded faces; identity/fidelity control (~2–3 GB)\n"
-                "• GPEN-512 — Speed/quality balance (~2–3 GB)\n"
                 "• RestoreFormer++ — Realistic, structural restoration (~2–3 GB)\n"
-                "• GFPGAN-1024 — Higher-resolution GFPGAN (~3–4 GB)\n"
-                "• GPEN-1024 — High-resolution faces (~3–4 GB)\n"
-                "• VQFR-v2 — Heavily degraded faces (~3–4 GB)\n"
-                "• GPEN-2048 — Maximum GPEN detail (~5–6 GB)\n"
-                "• OSDFace — High-quality one-step diffusion restoration (~4–6 GB FP16)\n\n"
-                "💡 Recommended models for general use: GFPGAN-v1.4, GFPGAN-1024, RestoreFormer++"
+                "• GFPGAN-1024 — Higher-resolution GFPGAN (~3–4 GB)\n\n"
+                "💡 Recommended models for general use: GFPGAN-v1.4, RestoreFormer++"
             ),
             "default": "GFPGAN-v1.4",
             "parentToggle": "FaceRestorerEnableToggle",
@@ -72,35 +60,8 @@ COMMON_LAYOUT_DATA: Any = {
             "parentToggle": "FaceRestorerEnableToggle",
             "requiredToggleValue": True,
             "parentSelection": "FaceRestorerTypeSelection",
-            "requiredSelectionValue": ["CodeFormer", "VQFR-v2"],
-            "help": "Adjust the fidelity weight to control how closely the restoration preserves the original face details (For CodeFormer and VQFR-v2 only).",
-        },
-        "OSDFaceTimestepSlider": {
-            "level": 2,
-            "label": "OSDFace Timestep",
-            "min_value": "0",
-            "max_value": "999",
-            "default": "399",
-            "step": 1,
-            "parentToggle": "FaceRestorerEnableToggle",
-            "requiredToggleValue": True,
-            "parentSelection": "FaceRestorerTypeSelection",
-            "requiredSelectionValue": "OSDFace",
-            "help": "Adjust the one-step diffusion timestep for OSDFace.",
-        },
-        "OSDFaceLatentStrengthDecimalSlider": {
-            "level": 2,
-            "label": "OSDFace Latent Strength",
-            "min_value": "0.00",
-            "max_value": "1.00",
-            "default": "1.00",
-            "decimals": 2,
-            "step": 0.05,
-            "parentToggle": "FaceRestorerEnableToggle",
-            "requiredToggleValue": True,
-            "parentSelection": "FaceRestorerTypeSelection",
-            "requiredSelectionValue": "OSDFace",
-            "help": "Blend between the VAE latent reconstruction and OSDFace restoration.",
+            "requiredSelectionValue": "CodeFormer",
+            "help": "Adjust the fidelity weight to control how closely the restoration preserves the original face details (For CodeFormer only).",
         },
         "FaceRestorerBlendSlider": {
             "level": 2,
@@ -197,13 +158,7 @@ COMMON_LAYOUT_DATA: Any = {
                 "GFPGAN-v1.4",
                 "GFPGAN-1024",
                 "CodeFormer",
-                "GPEN-256",
-                "GPEN-512",
-                "GPEN-1024",
-                "GPEN-2048",
                 "RestoreFormer++",
-                "VQFR-v2",
-                "OSDFace",
             ],
             "default": "GFPGAN-v1.4",
             "parentToggle": "FaceRestorerEnable2Toggle",
@@ -241,35 +196,8 @@ COMMON_LAYOUT_DATA: Any = {
             "parentToggle": "FaceRestorerEnable2Toggle",
             "requiredToggleValue": True,
             "parentSelection": "FaceRestorerType2Selection",
-            "requiredSelectionValue": ["CodeFormer", "VQFR-v2"],
+            "requiredSelectionValue": "CodeFormer",
             "help": "Adjust the fidelity weight to control how closely the restoration preserves the original face details.",
-        },
-        "OSDFaceTimestep2Slider": {
-            "level": 2,
-            "label": "OSDFace Timestep",
-            "min_value": "0",
-            "max_value": "999",
-            "default": "399",
-            "step": 1,
-            "parentToggle": "FaceRestorerEnable2Toggle",
-            "requiredToggleValue": True,
-            "parentSelection": "FaceRestorerType2Selection",
-            "requiredSelectionValue": "OSDFace",
-            "help": "Adjust the one-step diffusion timestep for OSDFace.",
-        },
-        "OSDFaceLatentStrength2DecimalSlider": {
-            "level": 2,
-            "label": "OSDFace Latent Strength",
-            "min_value": "0.00",
-            "max_value": "1.00",
-            "default": "1.00",
-            "decimals": 2,
-            "step": 0.05,
-            "parentToggle": "FaceRestorerEnable2Toggle",
-            "requiredToggleValue": True,
-            "parentSelection": "FaceRestorerType2Selection",
-            "requiredSelectionValue": "OSDFace",
-            "help": "Blend between the VAE latent reconstruction and OSDFace restoration.",
         },
         "FaceRestorerBlend2Slider": {
             "level": 2,
