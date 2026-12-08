@@ -51,7 +51,6 @@ except ModuleNotFoundError:
     TENSORRT_AVAILABLE = False
     trt = None
 
-from app.processors.utils.dfm_model import DFMModel
 from app.processors.models_data import (
     models_dir,
     models_list,
@@ -199,7 +198,7 @@ class ModelsProcessor(QtCore.QObject):
         # placeholder attributes for a planned per-session KV-map cache.  They are
         # currently unused (never written after __init__).  If a future feature
         # populates them, ensure a matching cleanup path is added to the force-unload
-        # path (delete_models_dfm / force_unload path) so the tensors are freed.
+        # path (force_unload path) so the tensors are freed.
         self.internal_deep_copied_kv_map: Dict[str, Dict[str, torch.Tensor]] | None = (
             None
         )
@@ -299,8 +298,6 @@ class ModelsProcessor(QtCore.QObject):
                 "url": model_data.get("url"),
             }
 
-        self.dfm_models: Dict[str, DFMModel] = {}
-        self.dfm_inference_lock = threading.Lock()
         self.force_unload_in_progress = False
 
         # --- SMART UNLOAD STATE ---
@@ -325,7 +322,6 @@ class ModelsProcessor(QtCore.QObject):
         self.arcface_dst: np.ndarray = ARCFACE_DST
         self.FFHQ_kps: np.ndarray = FFHQ_KPS
         self.LandmarksSubsetIdxs: list[int] = LANDMARKS_SUBSET_IDXS
-        self.mean_lmk: list = []
         self.anchors: list = []
         self.emap: list[Any] | np.ndarray = []
         self.face_denoiser: Any = None
@@ -623,7 +619,7 @@ class ModelsProcessor(QtCore.QObject):
                         or file_name.endswith(".timing")
                     )
 
-                    # Catch exact generic names (like DFM's "timing.cache")
+                    # Catch exact generic names (like a bare "timing.cache")
                     is_generic_timing = file_name == "timing.cache"
 
                     # Catch ORT's global architecture-based timing caches
@@ -983,154 +979,12 @@ class ModelsProcessor(QtCore.QObject):
                 return True
         return False
 
-    def load_dfm_model(self, dfm_model):
-        """Loads a DeepFaceLab model instance."""
-        with self.model_lock:
-            if self.dfm_models.get(dfm_model):
-                return self.dfm_models[dfm_model]
-
-            self.main_window.model_loading_signal.emit()
-            dfm_build_job_id: Optional[str] = None
-            try:
-                max_models_to_keep = self.main_window.control["MaxDFMModelsSlider"]
-                total_loaded_models = len(self.dfm_models)
-                # Ensure max_models_to_keep > 0 to avoid evicting when set to 0 (unlimited)
-                if total_loaded_models >= max_models_to_keep and max_models_to_keep > 0:
-                    print("[INFO] Clearing DFM Model (max capacity reached)")
-                    model_name, model_instance = list(self.dfm_models.items())[0]
-                    del model_instance
-                    self.dfm_models.pop(model_name)
-                    gc.collect()
-                    if torch.cuda.is_available():
-                        torch.cuda.empty_cache()
-
-                # --- Isolate TensorRT cache and bypass DFM internal garbage names ---
-                import copy
-                import re
-                import os
-
-                dfm_providers = copy.deepcopy(self.providers)
-
-                if (
-                    dfm_providers
-                    and isinstance(dfm_providers[0], tuple)
-                    and dfm_providers[0][0] == "TensorrtExecutionProvider"
-                ):
-                    trt_options = dict(dfm_providers[0][1])
-
-                    # 1. Clean the filename to create a safe string
-                    safe_name = re.sub(r"[^A-Za-z0-9_.-]", "", dfm_model)
-                    if safe_name.lower().endswith(".dfm"):
-                        safe_name = safe_name[:-4]
-
-                    # 2. Use absolute paths for the dedicated cache directory to avoid OS pathing bugs
-                    cache_base = os.path.abspath("tensorrt-engines")
-                    dedicated_cache_dir = os.path.join(
-                        cache_base, "dfm_caches", safe_name
-                    )
-                    os.makedirs(dedicated_cache_dir, exist_ok=True)
-
-                    # 3. Route cache paths
-                    trt_options["trt_engine_cache_path"] = dedicated_cache_dir
-                    trt_options["trt_timing_cache_path"] = os.path.join(
-                        dedicated_cache_dir, "timing.cache"
-                    )
-
-                    # 4. Override the internal ONNX model name.
-                    trt_options["trt_engine_cache_prefix"] = safe_name
-
-                    # 5. Disable Context dumping for DFM.
-                    trt_options["trt_dump_ep_context_model"] = False
-                    if "trt_ep_context_file_path" in trt_options:
-                        del trt_options["trt_ep_context_file_path"]
-
-                    dfm_providers[0] = ("TensorrtExecutionProvider", trt_options)
-
-                    # No engine file in this model's dedicated cache dir means the
-                    # session creation below really has to generate one. Plain
-                    # loads (engine already cached) never raise the popup.
-                    try:
-                        has_engine = any(
-                            name.lower().endswith(".engine")
-                            for name in os.listdir(dedicated_cache_dir)
-                        )
-                    except OSError:
-                        has_engine = True  # unknown: do not risk a false popup
-                    if not has_engine:
-                        dfm_build_job_id = self._make_build_job_id("dfm", safe_name)
-                        self.trt_build_started.emit(dfm_build_job_id, dfm_model, 1, 0)
-
-                self.dfm_models[dfm_model] = DFMModel(
-                    self.main_window.dfm_model_manager.get_models_data()[dfm_model],
-                    dfm_providers,
-                    self.device,
-                    self.gpu_id,
-                )
-            except Exception:
-                print(f"[ERROR] Failed to load DFM model {dfm_model}.")
-                traceback.print_exc()
-                self.dfm_models[dfm_model] = None
-            finally:
-                if dfm_build_job_id is not None:
-                    self.trt_build_finished.emit(dfm_build_job_id)
-                self.main_window.model_loaded_signal.emit()
-
-            return self.dfm_models.get(dfm_model)
-
     def delete_models(self):
         """Unloads all ONNX models."""
         model_names_to_unload = list(self.models.keys())
         for model_name in model_names_to_unload:
             self.unload_model(model_name)
         self.clip_session = []
-
-    def delete_models_dfm(self):
-        """Unloads all DFM models."""
-        model_names_to_unload = list(self.dfm_models.keys())
-        for model_name in model_names_to_unload:
-            self.unload_dfm_model(model_name)
-
-    def unload_dfm_model(self, model_name_to_unload, force_immediate=False):
-        """
-        Unloads a single DFM model instance from memory.
-
-        Respects the KeepModelsAliveToggle control unless a force-unload is in progress.
-        Frees the Python object, runs gc.collect(), and clears the CUDA cache.
-        """
-        # Check if unloading should be skipped
-        if not self.force_unload_in_progress:
-            if self.main_window.control.get("KeepModelsAliveToggle", False):
-                return  # Skip unloading
-
-        # --- SMART UNLOAD: Intercept if video is playing ---
-        if not force_immediate and not self.force_unload_in_progress:
-            vp = getattr(self.main_window, "video_processor", None)
-            if vp and getattr(vp, "processing", False):
-                # Video is playing, get the feeder's current frame and defer
-                target_frame = getattr(vp, "current_frame_number", 0) + 1
-                with self.model_lock:
-                    self.deferred_unloads[model_name_to_unload] = {
-                        "type": "dfm",
-                        "target_frame": target_frame,
-                    }
-                print(
-                    f"[INFO] Smart Unload: Deferring DFM '{model_name_to_unload}' unload after frame {target_frame}"
-                )
-                return
-
-        with self.model_lock:
-            if (
-                model_name_to_unload
-                and model_name_to_unload in self.dfm_models
-                and self.dfm_models.get(model_name_to_unload) is not None
-            ):
-                print(f"[INFO] Unloading DFM model: {model_name_to_unload}")
-                model_instance = self.dfm_models.pop(model_name_to_unload, None)
-                if model_instance:
-                    del model_instance
-                gc.collect()
-                if torch.cuda.is_available():
-                    torch.cuda.empty_cache()
 
     def unload_model(
         self,
@@ -1478,8 +1332,6 @@ class ModelsProcessor(QtCore.QObject):
                 )
                 if m_type == "onnx":
                     self.unload_model(model_name, force_immediate=True)
-                elif m_type == "dfm":
-                    self.unload_dfm_model(model_name, force_immediate=True)
                 elif m_type == "kv":
                     self.face_denoiser.unload_kv_extractor(force_immediate=True)
 
@@ -1507,8 +1359,6 @@ class ModelsProcessor(QtCore.QObject):
                 print(f"[INFO] Smart Stop: Releasing '{model_name}'.")
                 if data["type"] == "onnx":
                     self.unload_model(model_name, force_immediate=True)
-                elif data["type"] == "dfm":
-                    self.unload_dfm_model(model_name, force_immediate=True)
                 elif data["type"] == "kv":
                     self.face_denoiser.unload_kv_extractor(force_immediate=True)
 

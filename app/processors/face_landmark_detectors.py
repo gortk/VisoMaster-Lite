@@ -1,8 +1,6 @@
 import logging
 import threading
-from itertools import product as product
 from typing import TYPE_CHECKING, List, Dict, Optional, Any, Callable
-import pickle
 
 import torch
 import numpy as np
@@ -11,7 +9,6 @@ from torchvision.transforms import v2
 if TYPE_CHECKING:
     from app.processors.models_processor import ModelsProcessor
     from app.processors.workers.function_worker import FunctionWorker
-from app.processors.models_data import models_dir
 from app.processors.utils import faceutil
 
 logger = logging.getLogger(__name__)
@@ -166,38 +163,14 @@ class FaceLandmarkDetectors:
         self.active_landmark_models: set[str] = set()
         self.current_landmark_model_name: Optional[str] = None
         # Caches for model-specific data to avoid re-computation.
-        self.landmark_5_anchors: list = []
-        self.landmark_5_scale1_cache: Dict[tuple, torch.Tensor] = {}
-        self.landmark_5_priors = None
-        self._anchor_lock = threading.Lock()
         self._cache_lock = (
             threading.Lock()
         )  # Added lock to prevent dictionary Race Conditions
 
-        # A dictionary to map a string identifier (e.g., '68') to the corresponding
+        # A dictionary to map a string identifier (e.g., '203') to the corresponding
         # model name and the specific function that processes its output.
         # This makes the class easily extensible with new landmark detectors.
         self.detector_map: Dict[str, Dict[str, Any]] = {
-            "5": {
-                "model_name": "FaceLandmark5",
-                "function": self.detect_face_landmark_5,
-            },
-            "68": {
-                "model_name": "FaceLandmark68",
-                "function": self.detect_face_landmark_68,
-            },
-            "3d68": {
-                "model_name": "FaceLandmark3d68",
-                "function": self.detect_face_landmark_3d68,
-            },
-            "98": {
-                "model_name": "FaceLandmark98",
-                "function": self.detect_face_landmark_98,
-            },
-            "106": {
-                "model_name": "FaceLandmark106",
-                "function": self.detect_face_landmark_106,
-            },
             "203": {
                 "model_name": "FaceLandmark203",
                 "function": self.detect_face_landmark_203,
@@ -268,10 +241,6 @@ class FaceLandmarkDetectors:
             )
             return kpss_5, kpss, scores
 
-        # Handle special setup cases for certain models.
-        if detect_mode == "5":
-            self._ensure_landmark_5_anchors()
-
         # FLD-DEGENERATE-1: For extreme-yaw faces (full side angle), the 5-point
         # similarity transform used by `from_points=True` collapses to a
         # near-singular matrix and produces wildly wrong landmarks ("eye sideways,
@@ -314,59 +283,19 @@ class FaceLandmarkDetectors:
             # weight, which hovers near 0.5 even on a clean, fully visible face. Passing
             # it through the threshold would reject good faces at any slider above ~50.
             if has_scores and detect_mode not in ["478", "orformer98"]:
-                # If the model supports scoring (e.g., 5, 68, 98), we apply the threshold filter.
+                # If the model supports scoring (e.g., tufa98, hrffa), we apply the threshold filter.
                 if np.mean(scores) >= score:
                     return kpss_5, kpss, scores
                 else:
                     # Filtered out due to low confidence
                     return [], [], []
             else:
-                # If the model does NOT support scoring (e.g., 203, 106),
+                # If the model does NOT support scoring (e.g., 203),
                 # OR if the scores are actually blendshapes (478),
                 # we implicitly trust the Face Detector's result and pass this through.
                 return kpss_5, kpss, scores
 
         return [], [], []
-
-    def _ensure_landmark_5_anchors(self) -> None:
-        """
-        Initializes the anchors for the FaceLandmark5 model.
-        This complex calculation is performed only once and the result is cached for efficiency.
-        Uses double-checked locking to ensure thread-safe initialization.
-        """
-        if self.landmark_5_priors is not None:
-            return
-
-        with self._anchor_lock:
-            # Second check inside the lock to prevent redundant initialization
-            # by another thread that acquired the lock first.
-            if self.landmark_5_priors is not None:
-                return
-
-            feature_maps, min_sizes, steps, image_size = (
-                [[64, 64], [32, 32], [16, 16]],
-                [[16, 32], [64, 128], [256, 512]],
-                [8, 16, 32],
-                512,
-            )
-            anchors = []
-            for k, f in enumerate(feature_maps):
-                for i, j in product(range(f[0]), range(f[1])):
-                    for min_size in min_sizes[k]:
-                        s_kx, s_ky = min_size / image_size, min_size / image_size
-                        dense_cx, dense_cy = (
-                            [x * steps[k] / image_size for x in [j + 0.5]],
-                            [y * steps[k] / image_size for y in [i + 0.5]],
-                        )
-                        for cy, cx in product(dense_cy, dense_cx):
-                            anchors.extend([cx, cy, s_kx, s_ky])
-
-            self.landmark_5_anchors = anchors
-            self.landmark_5_priors = (
-                torch.tensor(self.landmark_5_anchors)
-                .view(-1, 4)
-                .to(self.models_processor.device)
-            )
 
     def _prepare_crop(
         self,
@@ -503,281 +432,6 @@ class FaceLandmarkDetectors:
                 self.models_processor.hide_build_dialog.emit()
 
         return net_outs
-
-    def detect_face_landmark_5(self, img, bbox, det_kpss, from_points=False, **kwargs):
-        if not from_points:
-            w, h = (bbox[2] - bbox[0]), (bbox[3] - bbox[1])
-            center = (bbox[2] + bbox[0]) / 2, (bbox[3] + bbox[1]) / 2
-            _scale = 512.0 / (max(w, h) * 1.5)
-            image, M = faceutil.transform(img, center, 512, _scale, 0)
-        else:
-            image, M = faceutil.warp_face_by_face_landmark_5(
-                img,
-                det_kpss,
-                512,
-                mode="arcface128",
-                interpolation=v2.InterpolationMode.BILINEAR,
-            )
-
-        # OPTIMIZATION: Bypassed multiple .permute() ping-pongs.
-        # Broadcasting the mean subtraction directly on the (C, H, W) tensor saves VRAM operations.
-        mean = torch.tensor(
-            [104.0, 117.0, 123.0],
-            dtype=torch.float32,
-            device=self.models_processor.device,
-        ).view(3, 1, 1)
-        image = torch.sub(image.float(), mean).unsqueeze(0)
-
-        # Prepare scaling factor for post-processing.
-        height, width = 512, 512
-        # CRITICAL FIX: Thread-safe cache access without destructive clear
-        with self._cache_lock:
-            if (width, height) not in self.landmark_5_scale1_cache:
-                self.landmark_5_scale1_cache[(width, height)] = torch.tensor(
-                    [width, height] * 5,
-                    dtype=torch.float32,
-                    device=self.models_processor.device,
-                )
-            scale1 = self.landmark_5_scale1_cache[(width, height)]
-
-        # Run inference.
-        net_outs = self._run_onnx_binding(
-            "FaceLandmark5", {"input": image}, ["conf", "landmarks"]
-        )
-        if not net_outs or len(net_outs) < 2:
-            return [], [], []
-        conf = torch.from_numpy(net_outs[0]).to(self.models_processor.device)
-        landmarks = torch.from_numpy(net_outs[1]).to(self.models_processor.device)
-
-        # Post-process the raw model output.
-        scores = torch.squeeze(conf)[:, 1]
-        priors, pre = self.landmark_5_priors, torch.squeeze(landmarks, 0)
-
-        # OPTIMIZATION: Vectorized decoding on the GPU.
-        # Replaces the slow Python list comprehension [priors... for i in range(0, 10, 2)]
-        pre_reshaped = pre.view(-1, 5, 2)
-        priors_xy = priors[:, :2].unsqueeze(1)
-        priors_wh = priors[:, 2:].unsqueeze(1)
-
-        landmarks = (priors_xy + pre_reshaped * 0.1 * priors_wh).view(-1, 10) * scale1
-
-        # OPTIMIZATION: GPU-side filtering BEFORE CPU transfer.
-        # Drastically reduces the Device-to-Host (D2H) PCIe bandwidth usage.
-        mask = scores > 0.1
-        scores = scores[mask]
-        landmarks = landmarks[mask]
-
-        if len(scores) > 0:
-            # Sort directly on the GPU
-            order = torch.argsort(scores, descending=True)
-
-            # Transfer ONLY the best result to the CPU
-            best_landmark = landmarks[order[0]].cpu().numpy()
-            best_score = scores[order[0]].cpu().item()
-
-            # Reshape to standard (5, 2) format
-            best_landmark = np.array(
-                [[best_landmark[i], best_landmark[i + 1]] for i in range(0, 10, 2)]
-            )
-
-            # Transform landmarks back to the original image's coordinate space.
-            IM = faceutil.invertAffineTransform(M)
-            best_landmark = faceutil.trans_points2d(best_landmark, IM)
-
-            return best_landmark, best_landmark, np.array([best_score])
-
-        return [], [], []
-
-    def detect_face_landmark_68(self, img, bbox, det_kpss, from_points=False, **kwargs):
-        # This model's warping function returns a specific `affine_matrix`, so it's handled separately.
-        if not from_points:
-            crop_image, affine_matrix = (
-                faceutil.warp_face_by_bounding_box_for_landmark_68(
-                    img, bbox, (256, 256)
-                )
-            )
-        else:
-            crop_image, affine_matrix = faceutil.warp_face_by_face_landmark_5(
-                img,
-                det_kpss,
-                256,
-                mode="arcface128",
-                interpolation=v2.InterpolationMode.BILINEAR,
-            )
-
-        crop_image = (
-            torch.div(crop_image.to(dtype=torch.float32), 255.0)
-            .unsqueeze(0)
-            .contiguous()
-        )
-
-        net_outs = self._run_onnx_binding(
-            "FaceLandmark68",
-            {"input": crop_image},
-            ["landmarks_xyscore", "heatmaps"],
-        )
-        if not net_outs or len(net_outs) < 2:
-            return [], [], []
-        face_landmark_68 = (net_outs[0][:, :, :2][0] / 64.0).reshape(1, -1, 2) * 256.0
-        face_heatmap = net_outs[1]
-
-        # OPTIMIZATION: Bypassed heavy cv2 CPU instanciation.
-        # Using internal faceutil math directly on the Numpy points.
-        IM = faceutil.invertAffineTransform(affine_matrix)
-        face_landmark_68 = faceutil.trans_points2d(face_landmark_68[0], IM)
-
-        face_landmark_68_score = np.amax(face_heatmap, axis=(2, 3)).reshape(-1, 1)
-
-        # Convert the 68 points to a standard 5-point format.
-        face_landmark_68_5, face_landmark_68_score = (
-            faceutil.convert_face_landmark_68_to_5(
-                face_landmark_68, face_landmark_68_score
-            )
-        )
-        return face_landmark_68_5, face_landmark_68, face_landmark_68_score
-
-    def detect_face_landmark_3d68(
-        self, img, bbox, det_kpss, from_points=False, **kwargs
-    ):
-        # Ensure the 'meanshape_68.pkl' dependency is loaded once
-        if len(self.models_processor.mean_lmk) == 0:
-            try:
-                with open(f"{models_dir}/meanshape_68.pkl", "rb") as f:
-                    self.models_processor.mean_lmk = pickle.load(f)
-            except Exception as e:
-                print(
-                    f"[ERROR] Failed to load 'meanshape_68.pkl' for FaceLandmark3d68: {e}"
-                )
-                return [], [], []  # Cannot proceed without this
-
-        aimg, _, IM = self._prepare_crop(
-            img, bbox, det_kpss, from_points, target_size=192, warp_mode="arcface128"
-        )
-        if aimg is None:
-            return [], [], []
-
-        aimg = (
-            self.models_processor.normalize(aimg.to(dtype=torch.float32))
-            .unsqueeze(0)
-            .contiguous()
-        )
-        net_outs_3d68 = self._run_onnx_binding(
-            "FaceLandmark3d68", {"data": aimg}, ["fc1"]
-        )
-        if not net_outs_3d68 or len(net_outs_3d68) < 1:
-            return [], [], []
-        pred = net_outs_3d68[0][0]
-
-        # Post-process the 1D prediction array into 3D/2D coordinates.
-        # 68 * 3 = 204 means the model returned (x, y, z) triples; otherwise (x, y) pairs.
-        # CRITICAL FIX: Restored strict Tensor structure verification
-        # The ONNX model outputs either a 3D dense mesh or flat 2D points with offsets.
-        pred = pred.reshape((-1, 3)) if pred.shape[0] >= 3000 else pred.reshape((-1, 2))
-
-        if 68 < pred.shape[0]:
-            pred = pred[-68:]
-        pred[:, 0:2] = (pred[:, 0:2] + 1) * 96.0  # Scale to image size (192/2)
-        if pred.shape[1] == 3:
-            pred[:, 2] *= 96.0
-
-        # Transform points back to original image space.
-        pred = faceutil.trans_points3d(pred, IM)
-        landmark2d68 = np.array(pred[:, :2])
-        landmark2d68_5, _ = faceutil.convert_face_landmark_68_to_5(landmark2d68, [])
-        return landmark2d68_5, landmark2d68, []
-
-    def detect_face_landmark_98(self, img, bbox, det_kpss, from_points=False, **kwargs):
-        # This model's warping function also has a unique return value ('detail').
-        h, w = 0, 0
-        if not from_points:
-            crop_image, detail = faceutil.warp_face_by_bounding_box_for_landmark_98(
-                img, bbox, (256, 256)
-            )
-        else:
-            crop_image, M = faceutil.warp_face_by_face_landmark_5(
-                img,
-                det_kpss,
-                image_size=256,
-                mode="arcface128",
-                interpolation=v2.InterpolationMode.BILINEAR,
-            )
-            if crop_image is not None:
-                h, w = crop_image.size(1), crop_image.size(2)
-
-        if crop_image is None:
-            return [], [], []
-
-        crop_image = (
-            torch.div(crop_image.to(dtype=torch.float32), 255.0)
-            .unsqueeze(0)
-            .contiguous()
-        )
-        net_outs_98 = self._run_onnx_binding(
-            "FaceLandmark98", {"input": crop_image}, ["landmarks_xyscore"]
-        )
-        if not net_outs_98 or len(net_outs_98) < 1:
-            return [], [], []
-        landmarks_xyscore = net_outs_98[0]
-
-        if len(landmarks_xyscore) > 0:
-            one_face_landmarks = landmarks_xyscore[0]
-            landmark_score, landmark = (
-                one_face_landmarks[:, 2],
-                one_face_landmarks[:, :2],
-            )
-
-            # Transform landmarks back using either 'detail' or the inverse matrix 'M'.
-            if not from_points:
-                landmark[:, 0] = landmark[:, 0] * detail[1] + detail[3] - detail[4]
-                landmark[:, 1] = landmark[:, 1] * detail[0] + detail[2] - detail[4]
-            else:
-                landmark[:, 0] *= w
-                landmark[:, 1] *= h
-                landmark = faceutil.trans_points2d(
-                    landmark, faceutil.invertAffineTransform(M)
-                )
-
-            landmark_5, landmark_score = faceutil.convert_face_landmark_98_to_5(
-                landmark, landmark_score
-            )
-            return landmark_5, landmark, landmark_score
-        return [], [], []
-
-    def detect_face_landmark_106(
-        self, img, bbox, det_kpss, from_points=False, **kwargs
-    ):
-        aimg, _, IM = self._prepare_crop(
-            img, bbox, det_kpss, from_points, target_size=192, warp_mode="arcface128"
-        )
-        if aimg is None:
-            return [], [], []
-
-        aimg = (
-            self.models_processor.normalize(aimg.to(dtype=torch.float32))
-            .unsqueeze(0)
-            .contiguous()
-        )
-        net_outs_106 = self._run_onnx_binding(
-            "FaceLandmark106", {"data": aimg}, ["fc1"]
-        )
-        if not net_outs_106 or len(net_outs_106) < 1:
-            return [], [], []
-        pred = net_outs_106[0][0]
-        # 106 * 3 = 318 means the model returned (x, y, z) triples; otherwise (x, y) pairs.
-        # CRITICAL FIX: Restored strict Tensor structure verification
-        pred = pred.reshape((-1, 3)) if pred.shape[0] >= 3000 else pred.reshape((-1, 2))
-        if 106 < pred.shape[0]:
-            pred = pred[-106:]
-
-        pred[:, :2] = (pred[:, :2] + 1) * 96.0
-        if pred.shape[1] == 3:
-            pred[:, 2] *= 96.0
-
-        pred = faceutil.trans_points(pred, IM)
-        pred_5 = (
-            faceutil.convert_face_landmark_106_to_5(pred) if pred is not None else []
-        )
-        return pred_5, pred, []
 
     def detect_face_landmark_203(
         self, img, bbox, det_kpss, from_points=False, **kwargs
@@ -1359,7 +1013,7 @@ class FaceLandmarkDetectors:
         pred = net_outs[0].reshape((-1, 2)) * 256.0
         pred = faceutil.trans_points2d(pred, IM)
 
-        # ibug68 is the same topology FaceLandmark68 (2dfan4) emits. HRFFA exposes no
+        # ibug68 is the standard 68-point topology. HRFFA exposes no
         # per-point confidence here, so scores stay empty and run_detect_landmark
         # passes the result through unfiltered (same as TUFA / 106 / 203); the
         # converter still needs a score array positionally, hence the zeros.

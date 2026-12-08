@@ -318,52 +318,6 @@ class ThumbnailManager:
                     os.remove(png_path)
 
 
-class DFMModelManager:
-    """
-    Manages the discovery and retrieval of DeepFace Model (DFM) files.
-
-    This class scans a specified directory for .dfm and .onnx model files,
-    making them available for use in the application, for example, in UI dropdowns.
-    """
-
-    def __init__(self, models_path: str = "./model_assets/dfm_models"):
-        """
-        Initializes the DFMModelManager.
-
-        Args:
-            models_path (str): The path to the directory containing DFM model files.
-        """
-        self.models_path = models_path
-        self.models_data: Dict[str, str] = {}
-        self.refresh_models()
-
-    def refresh_models(self) -> None:
-        """
-        Scans the model directory and updates the internal dictionary of found models.
-        """
-        self.models_data.clear()
-        if not os.path.isdir(self.models_path):
-            print(f"[WARN] DFM models directory not found at: {self.models_path}")
-            return
-
-        for dfm_file in os.listdir(self.models_path):
-            if dfm_file.endswith((".dfm", ".onnx")):
-                self.models_data[dfm_file] = os.path.join(self.models_path, dfm_file)
-
-    def get_models_data(self) -> dict:
-        """Returns the dictionary mapping model filenames to their full paths."""
-        return self.models_data
-
-    def get_selection_values(self) -> list:
-        """Returns a list of model filenames for use in selection widgets."""
-        return list(self.models_data.keys())
-
-    def get_default_value(self) -> str:
-        """Returns the filename of the first model found, or an empty string."""
-        dfm_values = self.get_selection_values()
-        return dfm_values[0] if dfm_values else ""
-
-
 # Datatype used for storing parameter values
 # Major use case for subclassing this is to fallback to a default value, when trying to access value from a non-existing key
 # Helps when saving/importing workspace or parameters from external file after a future update including new Parameter widgets

@@ -46,11 +46,6 @@ class FrameWorker(threading.Thread):
     Handles the entire pipeline: Detection -> Swapping -> Enhancement -> Post-processing.
     """
 
-    # FW-QUAL-10: frozenset of GhostFace model names for cleaner membership tests
-    GHOSTFACE_MODELS: frozenset[str] = frozenset(
-        {"GhostFace-v1", "GhostFace-v2", "GhostFace-v3"}
-    )
-
     # Q-IMP-01: interpolation mode constants for face alignment
     _BICUBIC_INTERP: str = "bicubic"
     _BILINEAR_INTERP: str = "bilinear"
@@ -876,11 +871,8 @@ class FrameWorker(threading.Thread):
         Raises:
             ValueError: If the transform estimation fails (degenerate face geometry).
         """
-        # FW-QUAL-10: use GHOSTFACE_MODELS frozenset instead of chained != comparisons
-        uses_pose_aware_template = (
-            swapper_model in self.GHOSTFACE_MODELS or swapper_model == "AlphaFace"
-        )
-        if not uses_pose_aware_template and swapper_model != "CSCS":
+        uses_pose_aware_template = swapper_model == "AlphaFace"
+        if not uses_pose_aware_template:
             dst = faceutil.get_arcface_template(image_size=512, mode="arcface128")
             dst = np.squeeze(dst)
             # Use instance initialization + .estimate() for older skimage versions
@@ -895,25 +887,8 @@ class FrameWorker(threading.Thread):
                 # FW-ROBUST-11: check return value of tform.estimate()
                 if not tform.estimate(kps_5, dst):
                     raise ValueError("Similarity transform estimation failed for face")
-        elif swapper_model == "CSCS":
-            # Use instance initialization + .estimate() for older skimage versions
-            if hasattr(trans.SimilarityTransform, "from_estimate"):
-                tform = trans.SimilarityTransform.from_estimate(
-                    kps_5, self.models_processor.FFHQ_kps
-                )
-                if np.any(np.isnan(tform.params)) or np.any(np.isinf(tform.params)):
-                    raise ValueError(
-                        "Similarity transform estimation produced NaN/Inf (degenerate face geometry)"
-                    )
-            else:
-                tform = trans.SimilarityTransform()
-                # FW-ROBUST-11: check return value
-                if not tform.estimate(kps_5, self.models_processor.FFHQ_kps):
-                    raise ValueError(
-                        "Similarity transform estimation failed for CSCS face"
-                    )
         else:
-            # FW-QUAL-10: swapper_model in GHOSTFACE_MODELS, or AlphaFace
+            # Pose-aware template (AlphaFace)
             tform = trans.SimilarityTransform()
             dst = faceutil.get_arcface_template(image_size=512, mode="arcfacemap")
             if swapper_model == "AlphaFace":

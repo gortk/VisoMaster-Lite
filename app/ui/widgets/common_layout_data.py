@@ -27,7 +27,7 @@ COMMON_LAYOUT_DATA: Any = {
                 "• CodeFormer — Degraded faces; identity/fidelity control (~2–3 GB)\n"
                 "• RestoreFormer++ — Realistic, structural restoration (~2–3 GB)\n"
                 "• GFPGAN-1024 — Higher-resolution GFPGAN (~3–4 GB)\n\n"
-                "💡 Recommended models for general use: GFPGAN-v1.4, RestoreFormer++"
+                "💡 Recommended models for general use: GFPGAN-v1.4, GFPGAN-1024, RestoreFormer++"
             ),
             "default": "GFPGAN-v1.4",
             "parentToggle": "FaceRestorerEnableToggle",

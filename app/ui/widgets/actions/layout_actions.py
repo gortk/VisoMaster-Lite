@@ -217,9 +217,9 @@ def add_widgets_to_tab_layout(
                 default = widget_data["default"]
 
                 if callable(options):
-                    options = options(main_window.dfm_model_manager)
+                    options = options(main_window)
                 if callable(default):
-                    default = default(main_window.dfm_model_manager)
+                    default = default(main_window)
 
                 widget = widget_components.SelectionBox(
                     label=cast(str, widget_data["label"]),

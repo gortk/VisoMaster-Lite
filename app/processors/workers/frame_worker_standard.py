@@ -526,10 +526,7 @@ class StandardProcessor:
                         arcface_model = self.worker.function_worker.get_arcface_model(
                             params["SwapModelSelection"]
                         )
-                        if (
-                            swap_button_is_checked_global
-                            and params["SwapModelSelection"] != "DeepFaceLive (DFM)"
-                        ):
+                        if swap_button_is_checked_global:
                             _reaging_on = params.get("FaceReagingEnableToggle", False)
                             _aged_emb = getattr(target_face, "aged_input_embedding", {})
                             if _reaging_on and _aged_emb:
@@ -543,8 +540,7 @@ class StandardProcessor:
 
                         # --- Early Exit for No-Op Swaps ---
                         # Respect the user's explicit ForceSwapToggle to process blank targets
-                        _is_dfm = params["SwapModelSelection"] == "DeepFaceLive (DFM)"
-                        _has_input = (s_e is not None) or _is_dfm
+                        _has_input = s_e is not None
                         _force_swap = control.get("ForceSwapToggle", True)
                         if (
                             not _has_input
@@ -580,7 +576,6 @@ class StandardProcessor:
                                 t_e=target_face.get_embedding(arcface_model),
                                 parameters=_params_for_swap_a,
                                 control=control,
-                                dfm_model_name=params["DFMModelSelection"],
                                 kv_map=_reaging_kv,
                                 yawnet_deg=_yawnet_deg,
                             )
@@ -684,10 +679,7 @@ class StandardProcessor:
                             params["SwapModelSelection"]
                         )
                         s_e = None
-                        if (
-                            swap_button_is_checked_global
-                            and params["SwapModelSelection"] != "DeepFaceLive (DFM)"
-                        ):
+                        if swap_button_is_checked_global:
                             _reaging_on = params.get("FaceReagingEnableToggle", False)
                             _aged_emb_bt = getattr(
                                 best_target, "aged_input_embedding", {}
@@ -703,8 +695,7 @@ class StandardProcessor:
 
                         # --- Early Exit for No-Op Swaps ---
                         # Respect the user's explicit ForceSwapToggle to process blank targets
-                        _is_dfm = params["SwapModelSelection"] == "DeepFaceLive (DFM)"
-                        _has_input = (s_e is not None) or _is_dfm
+                        _has_input = s_e is not None
                         _force_swap = control.get("ForceSwapToggle", True)
 
                         if (
@@ -738,7 +729,6 @@ class StandardProcessor:
                                     t_e=best_target.get_embedding(arcface_model),
                                     parameters=_params_for_swap_b,
                                     control=control,
-                                    dfm_model_name=params["DFMModelSelection"],
                                     kv_map=_reaging_kv,
                                     yawnet_deg=_yawnet_deg_b,
                                 )

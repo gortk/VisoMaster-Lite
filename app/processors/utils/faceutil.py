@@ -5,7 +5,6 @@ import threading
 from collections import OrderedDict
 
 import numpy as np
-import cv2
 from skimage import transform as trans
 import torch
 import torch.nn.functional as F
@@ -559,92 +558,6 @@ def invertAffineTransform(M):
     return IM[0:2, :]
 
 
-def warp_face_by_bounding_box_for_landmark_68(img, bbox, input_size):
-    """
-    OPTIMIZED: GPU Warping using Kornia.
-    """
-    scale = 195 / np.subtract(bbox[2:], bbox[:2]).max()
-    translation = (256 - np.add(bbox[2:], bbox[:2]) * scale) * 0.5
-    affine_matrix = np.array([[scale, 0, translation[0]], [0, scale, translation[1]]])
-
-    img_b = img.unsqueeze(0) if img.dim() == 3 else img
-
-    crop_image = (
-        warp_affine_roi(
-            img_b,
-            affine_matrix,
-            (input_size[1], input_size[0]),
-            mode="bilinear",
-            pad_to=(input_size[0], input_size[0]),
-        )
-        .squeeze(0)
-        .to(img.dtype)
-    )
-
-    # Post-processing (CLAHE on CPU if too dark, kept as original as it's a rare fallback)
-    if torch.mean(crop_image.to(dtype=torch.float32)[0, :, :]) < 30:
-        lab = cv2.cvtColor(
-            crop_image.permute(1, 2, 0).to("cpu").numpy(), cv2.COLOR_RGB2Lab
-        )
-        # F-06: CLAHE requires uint8; convert L channel from float Lab range to uint8 and back
-        clahe = cv2.createCLAHE(clipLimit=2)
-        L_u8 = (lab[:, :, 0] * 2.55).clip(0, 255).astype(np.uint8)
-        L_eq = clahe.apply(L_u8)
-        lab[:, :, 0] = L_eq.astype(np.float32) / 2.55
-        crop_image = (
-            torch.from_numpy(cv2.cvtColor(lab, cv2.COLOR_Lab2RGB))
-            .to(img.device)
-            .permute(2, 0, 1)
-        )
-
-    return crop_image, affine_matrix
-
-
-def warp_face_by_bounding_box_for_landmark_98(img, bbox_org, input_size):
-    """
-    :param img: raw image
-    :param bbox: the bbox for the face
-    :param input_size: tuple input image size
-    :return:
-    """
-    # pad image by image size
-    img = pad_image_by_size(img, input_size[0])
-
-    ##preprocess
-    bbox = bbox_org.copy()
-    min_face = 20
-    base_extend_range = [0.2, 0.3]
-    bbox_width = bbox[2] - bbox[0]
-    bbox_height = bbox[3] - bbox[1]
-    if bbox_width <= min_face or bbox_height <= min_face:
-        return None, None
-    add = int(max(bbox_width, bbox_height))
-
-    bimg = torch.nn.functional.pad(img, (add, add, add, add), "constant", 0)
-
-    bbox += add
-
-    face_width = (1 + 2 * base_extend_range[0]) * bbox_width
-    center = [(bbox[0] + bbox[2]) // 2, (bbox[1] + bbox[3]) // 2]
-
-    ### make the box as square
-    bbox[0] = center[0] - face_width // 2
-    bbox[1] = center[1] - face_width // 2
-    bbox[2] = center[0] + face_width // 2
-    bbox[3] = center[1] + face_width // 2
-
-    # crop
-    bbox = bbox.astype(np.int32)
-    crop_image = bimg[:, bbox[1] : bbox[3], bbox[0] : bbox[2]]
-
-    h, w = (crop_image.size(dim=1), crop_image.size(dim=2))
-
-    t_resize = v2.Resize((input_size[1], input_size[0]), antialias=False)
-    crop_image = t_resize(crop_image)
-
-    return crop_image, [h, w, bbox[1], bbox[0], add]
-
-
 def convert_face_landmark_68_to_5(face_landmark_68, face_landmark_68_score):
     lm_idx = np.array([31, 37, 40, 43, 46, 49, 55], dtype=np.int32) - 1
     face_landmark_5 = np.stack(
@@ -772,20 +685,6 @@ def convert_face_landmark_314_to_5(
         face_landmark_5_score = np.array([])
 
     return face_landmark_5, face_landmark_5_score
-
-
-def convert_face_landmark_106_to_5(face_landmark_106):
-    face_landmark_5 = np.array(
-        [
-            face_landmark_106[38],  # eye left
-            face_landmark_106[88],  # eye-right
-            face_landmark_106[86],  # nose,
-            face_landmark_106[52],  # lip left
-            face_landmark_106[61],  # lip right
-        ]
-    )
-
-    return face_landmark_5
 
 
 def convert_face_landmark_203_to_5(face_landmark_203, use_mean_eyes=False):
@@ -1040,32 +939,6 @@ def parse_pt2_from_pt98(pt98, use_lip=True, use_mean_eyes=False):
 
 
 # imported from https://github.com/KwaiVGI/LivePortrait/blob/main/src/utils/crop.py
-def parse_pt2_from_pt106(pt106, use_lip=True, use_mean_eyes=False):
-    """
-    parsing the 2 points according to the 106 points, which cancels the roll
-    """
-    if use_mean_eyes:
-        pt_left_eye = np.mean(
-            pt106[[33, 35, 40, 39]], axis=0
-        )  # Average of left eye points
-        pt_right_eye = np.mean(
-            pt106[[87, 89, 94, 93]], axis=0
-        )  # Average of right eye points
-    else:
-        pt_left_eye = pt106[38]  # Specific left eye point
-        pt_right_eye = pt106[88]  # Specific right eye point
-
-    if use_lip:
-        # use lip
-        pt_center_eye = (pt_left_eye + pt_right_eye) / 2
-        pt_center_lip = (pt106[52] + pt106[61]) / 2
-        pt2 = np.stack([pt_center_eye, pt_center_lip], axis=0)
-    else:
-        pt2 = np.stack([pt_left_eye, pt_right_eye], axis=0)
-
-    return pt2
-
-
 # imported from https://github.com/KwaiVGI/LivePortrait/blob/main/src/utils/crop.py
 def parse_pt2_from_pt203(pt203, use_lip=True, use_mean_eyes=False):
     """
@@ -1225,8 +1098,6 @@ def parse_pt2_from_pt9(pt9, use_lip=True):
 def parse_pt2_from_pt_x(pts, use_lip=True, use_mean_eyes=False):
     if pts.shape[0] == 101:
         pt2 = parse_pt2_from_pt101(pts, use_lip=use_lip)
-    elif pts.shape[0] == 106:
-        pt2 = parse_pt2_from_pt106(pts, use_lip=use_lip, use_mean_eyes=use_mean_eyes)
     elif pts.shape[0] == 68:
         pt2 = parse_pt2_from_pt68(pts, use_lip=use_lip)
     elif pts.shape[0] == 5:

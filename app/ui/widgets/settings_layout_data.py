@@ -520,15 +520,6 @@ SETTINGS_LAYOUT_DATA: Any = {
             "parentToggle": "VR180ModeEnableToggle",
             "requiredToggleValue": True,
         },
-        "MaxDFMModelsSlider": {
-            "level": 1,
-            "label": "Maximum DFM Models to use",
-            "min_value": "1",
-            "max_value": "5",
-            "default": "1",
-            "step": 1,
-            "help": "Set the maximum number of DFM Models to keep in memory at a time. Set this based on your GPU's VRAM",
-        },
         "EmbMergeMethodSelection": {
             "level": 1,
             "label": "Embedding Merge Method",
@@ -543,9 +534,6 @@ SETTINGS_LAYOUT_DATA: Any = {
             "label": "Recognition Model",
             "options": [
                 "Inswapper128ArcFace",
-                "SimSwapArcFace",
-                "GhostArcFace",
-                "CSCSArcFace",
             ],
             "default": "Inswapper128ArcFace",
             "help": "Choose the ArcFace model to be used for comparing the similarity of faces.",
@@ -617,11 +605,6 @@ SETTINGS_LAYOUT_DATA: Any = {
             "level": 2,
             "label": "Landmark Detect Model",
             "options": [
-                "5",
-                "68",
-                "3d68",
-                "98",
-                "106",
                 "203",
                 "478",
                 "tufa98",

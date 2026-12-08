@@ -213,15 +213,6 @@ LANDMARKS_SUBSET_IDXS = [
 arcface_mapping_model_dict = {
     "Inswapper128": "Inswapper128ArcFace",
     "AlphaFace": "Inswapper128ArcFace",
-    "InStyleSwapper256 Version A": "Inswapper128ArcFace",
-    "InStyleSwapper256 Version B": "Inswapper128ArcFace",
-    "InStyleSwapper256 Version C": "Inswapper128ArcFace",
-    "DeepFaceLive (DFM)": "Inswapper128ArcFace",
-    "SimSwap512": "SimSwapArcFace",
-    "GhostFace-v1": "GhostArcFace",
-    "GhostFace-v2": "GhostArcFace",
-    "GhostFace-v3": "GhostArcFace",
-    "CSCS": "CSCSArcFace",
 }
 
 detection_model_mapping = {
@@ -232,11 +223,6 @@ detection_model_mapping = {
 }
 
 landmark_model_mapping = {
-    "5": "FaceLandmark5",
-    "68": "FaceLandmark68",
-    "3d68": "FaceLandmark3d68",
-    "98": "FaceLandmark98",
-    "106": "FaceLandmark106",
     "203": "FaceLandmark203",
     "478": "FaceLandmark478",
     # Both emit the 98-point WFLW topology, so they reuse
@@ -246,7 +232,7 @@ landmark_model_mapping = {
     # TUFA's own dense 314-point set — not a dataset topology, hence its own
     # converter (faceutil.convert_face_landmark_314_to_5).
     "tufa314": "FaceLandmarkTUFA314",
-    # ibug68, the same topology as FaceLandmark68 (2dfan4), so it reuses
+    # ibug68, the standard ibug 68-point topology, so it reuses
     # faceutil.convert_face_landmark_68_to_5. This mode also drives a second graph,
     # DEIMv2Wholebody49Head, for the whole-head box it crops from; that dependency is
     # force-loaded by FaceLandmarkDetectors the way 478 force-loads FaceBlendShapes,
@@ -259,11 +245,6 @@ landmark_model_mapping = {
 # count ("98", "203", ...); the named modes broke that, so callers that need a count
 # (e.g. building a zero placeholder for a failed detection) look it up here.
 landmark_point_counts = {
-    "5": 5,
-    "68": 68,
-    "3d68": 68,
-    "98": 98,
-    "106": 106,
     "203": 203,
     "478": 478,
     "tufa98": 98,
@@ -338,10 +319,6 @@ fp16_safe_models_list = [
     "DDColorArt",
     "DDcolor",
     # --- Landmarks ---
-    "FaceLandmark5",
-    "FaceLandmark68",
-    "FaceLandmark98",
-    "FaceLandmark106",
     "FaceLandmark203",
     "FaceLandmark478",
     "FaceBlendShapes",
@@ -350,10 +327,6 @@ fp16_safe_models_list = [
     "RestoreFormerPlusPlus",
     # --- Recognition ---
     "Inswapper128ArcFace",
-    "SimSwapArcFace",
-    "GhostArcFace",
-    "CSCSArcFace",
-    "CSCSIDArcFace",
     # --- Denoiser ---
     "RefLDMVAEEncoder",
     "RefLDMVAEDecoder",
@@ -362,12 +335,6 @@ fp16_safe_models_list = [
     "combo_relu3_3_relu3_1",
     # --- Swappers ---
     "AlphaFace",
-    "InStyleSwapper256 Version A",
-    "InStyleSwapper256 Version B",
-    "InStyleSwapper256 Version C",
-    "GhostFacev1",
-    "GhostFacev2",
-    "GhostFacev3",
 ]
 
 # Models whose ONNX graph must be shape-inferred (with a static batch=1) before
@@ -441,54 +408,6 @@ models_list: list[dict[str, Any]] = [
         "url": f"{alphaface_repo}/alphaface_swapper_fused_norm.onnx",
     },
     {
-        "model_name": "InStyleSwapper256 Version A",
-        "local_path": f"{models_dir}/InStyleSwapper256_Version_A.fp16.onnx",
-        "url": f"{assets_repo}/v0.1.0/InStyleSwapper256_Version_A.fp16.onnx",
-        "hash": "0e0ef024b935abca69fd367a385200ed46b83a3cc618287ffe89440e2cc646da",
-    },
-    {
-        "model_name": "InStyleSwapper256 Version B",
-        "local_path": f"{models_dir}/InStyleSwapper256_Version_B.fp16.onnx",
-        "url": f"{assets_repo}/v0.1.0/InStyleSwapper256_Version_B.fp16.onnx",
-        "hash": "0870b6c75eaea239bdd72b6c6d0910cb285310736e356c17a2cd67a961738116",
-    },
-    {
-        "model_name": "InStyleSwapper256 Version C",
-        "local_path": f"{models_dir}/InStyleSwapper256_Version_C.fp16.onnx",
-        "url": f"{assets_repo}/v0.1.0/InStyleSwapper256_Version_C.fp16.onnx",
-        "hash": "6eaefc04cfb1461222ab72a814ad5b5673ab1af4267f7eb9054e308797567cde",
-    },
-    {
-        "model_name": "SimSwap512",
-        "local_path": f"{models_dir}/simswap_512_unoff.onnx",
-        "hash": "08c6ca9c0a65eff119bea42686a4574337141de304b9d26e2f9d11e78d9e8e86",
-        "url": f"{assets_repo}/v0.1.0/simswap_512_unoff.onnx",
-    },
-    {
-        "model_name": "GhostFacev1",
-        "local_path": f"{models_dir}/ghost_unet_1_block.onnx",
-        "hash": "304a86bccb325e7fcf5ab4f4f84ba5172e319bccc9de15d299bb436746e2e024",
-        "url": f"{assets_repo}/v0.1.0/ghost_unet_1_block.onnx",
-    },
-    {
-        "model_name": "GhostFacev2",
-        "local_path": f"{models_dir}/ghost_unet_2_block.onnx",
-        "hash": "25b72c107aabe27fc65ac5bf5377e58eda0929872d4dd3de5d5a9edefc49fa9f",
-        "url": f"{assets_repo}/v0.1.0/ghost_unet_2_block.onnx",
-    },
-    {
-        "model_name": "GhostFacev3",
-        "local_path": f"{models_dir}/ghost_unet_3_block.onnx",
-        "hash": "f471d4f322903da2bca360aa0d7ab9922e3b0001d683f825ca6b15d865382935",
-        "url": f"{assets_repo}/v0.1.0/ghost_unet_3_block.onnx",
-    },
-    {
-        "model_name": "CSCS",
-        "local_path": f"{models_dir}/cscs_256.onnx",
-        "hash": "664f8f7cab655b825fe8cf57ab90bfbcbb0acf75eab8e7771c824f18bdb28b67",
-        "url": f"{assets_repo}/v0.1.0/cscs_256.onnx",
-    },
-    {
         "model_name": "RetinaFace",
         "local_path": f"{models_dir}/det_10g.onnx",
         "hash": "5838f7fe053675b1c7a08b633df49e7af5495cee0493c7dcf6697200b85b5b91",
@@ -529,36 +448,6 @@ models_list: list[dict[str, Any]] = [
         "local_path": f"{models_dir}/yoloface_12n-vr180.onnx",
         "hash": "8d5e9187fe5aa8f95be7a3267802639299fb39df969407d22bc379eed9aaf1e1",
         "url": "https://github.com/Glat0s/yolo-face/releases/download/vr/yoloface_12n-vr180.onnx",
-    },
-    {
-        "model_name": "FaceLandmark5",
-        "local_path": f"{models_dir}/res50.onnx",
-        "hash": "025db4efa3f7bef9911adc8eb92663608c682696a843cc7e1116d90c223354b5",
-        "url": f"{assets_repo}/v0.1.0/res50.onnx",
-    },
-    {
-        "model_name": "FaceLandmark68",
-        "local_path": f"{models_dir}/2dfan4.onnx",
-        "hash": "1ceedb108439c7d7b3f92cfa2b25bdc69a1f5f6c8b41da228cb283ca98d4181d",
-        "url": f"{assets_repo}/v0.1.0/2dfan4.onnx",
-    },
-    {
-        "model_name": "FaceLandmark3d68",
-        "local_path": f"{models_dir}/1k3d68.onnx",
-        "hash": "df5c06b8a0c12e422b2ed8947b8869faa4105387f199c477af038aa01f9a45cc",
-        "url": f"{assets_repo}/v0.1.0/1k3d68.onnx",
-    },
-    {
-        "model_name": "FaceLandmark98",
-        "local_path": f"{models_dir}/peppapig_teacher_Nx3x256x256.onnx",
-        "hash": "d4aa6dbd0081763a6eef04bf51484175b6a133ed12999bdc83b681a03f3f87d2",
-        "url": f"{assets_repo}/v0.1.0/peppapig_teacher_Nx3x256x256.onnx",
-    },
-    {
-        "model_name": "FaceLandmark106",
-        "local_path": f"{models_dir}/2d106det.onnx",
-        "hash": "f001b856447c413801ef5c42091ed0cd516fcd21f2d6b79635b1e733a7109dbf",
-        "url": f"{assets_repo}/v0.1.0/2d106det.onnx",
     },
     {
         "model_name": "FaceLandmark203",
@@ -619,7 +508,7 @@ models_list: list[dict[str, Any]] = [
     },
     {
         # HRFFA (High-Angle Robust Fast FaceAlignment), 68-point ibug topology — the
-        # same layout FaceLandmark68 (2dfan4) emits, so it reuses
+        # standard ibug 68-point layout, so it reuses
         # faceutil.convert_face_landmark_68_to_5.
         # This is the `vitt` student (ViT-T/16, DINOv3-ViT-L teacher distilled away):
         # the most accurate model the author publishes as ONNX apart from the 1.2 GB
@@ -708,30 +597,6 @@ models_list: list[dict[str, Any]] = [
         "local_path": f"{models_dir}/w600k_r50.onnx",
         "hash": "4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43",
         "url": f"{assets_repo}/v0.1.0/w600k_r50.onnx",
-    },
-    {
-        "model_name": "SimSwapArcFace",
-        "local_path": f"{models_dir}/simswap_arcface_model.onnx",
-        "hash": "58949c864ab4a89012aaefc117f1ab8548c5f470bbc3889474bca13a412fc843",
-        "url": f"{assets_repo}/v0.1.0/simswap_arcface_model.onnx",
-    },
-    {
-        "model_name": "GhostArcFace",
-        "local_path": f"{models_dir}/ghost_arcface_backbone.onnx",
-        "hash": "18bb8057d1cd3ca39411b8a4dde485fa55783e08ceecaf2352f551ca39cd1357",
-        "url": f"{assets_repo}/v0.1.0/ghost_arcface_backbone.onnx",
-    },
-    {
-        "model_name": "CSCSArcFace",
-        "local_path": f"{models_dir}/cscs_arcface_model.onnx",
-        "hash": "cd81a1745a736402d100d32c362918aee46d9a3f58c9c5ecbf0e415cf2df9dc0",
-        "url": f"{assets_repo}/v0.1.0/cscs_arcface_model.onnx",
-    },
-    {
-        "model_name": "CSCSIDArcFace",
-        "local_path": f"{models_dir}/cscs_id_adapter.onnx",
-        "hash": "288ee88fa208e64846261f9c16f19362db000074b2f4c9000ea49b2311a6d55b",
-        "url": f"{assets_repo}/v0.1.0/cscs_id_adapter.onnx",
     },
     {
         "model_name": "GFPGANv1.4",

@@ -2,7 +2,6 @@ import torch
 import threading
 import weakref
 from collections import OrderedDict
-from skimage import transform as trans
 from torchvision.transforms import v2
 from app.processors.utils import faceutil
 from app.processors.models_data import models_dir
@@ -34,11 +33,9 @@ class FaceSwappers:
         # Keyed by the session object itself, not id(session). Sessions are
         # unloaded whenever the swapper or provider changes, and CPython reuses
         # the freed address for the next allocation — so an id() key could hand a
-        # newly loaded model the previous model's IO names. That surfaced as
-        # "Failed to find input name in the mapping: input.1" when GhostArcFace
-        # (input "img") landed on the address of a released Inswapper128ArcFace
-        # (input "input.1"). A weak-keyed map drops entries as soon as the
-        # session is collected, so a stale name can never be read back.
+        # newly loaded model the previous model's IO names. A weak-keyed map drops
+        # entries as soon as the session is collected, so a stale name can never
+        # be read back.
         self._session_io_name_cache: weakref.WeakKeyDictionary = (
             weakref.WeakKeyDictionary()
         )
@@ -49,21 +46,9 @@ class FaceSwappers:
         self.swapper_models: list[str] = [
             "Inswapper128",
             "AlphaFace",
-            "InStyleSwapper256 Version A",
-            "InStyleSwapper256 Version B",
-            "InStyleSwapper256 Version C",
-            "SimSwap512",
-            "GhostFacev1",
-            "GhostFacev2",
-            "GhostFacev3",
-            "CSCS",
         ]
         self.arcface_models: list[str] = [
             "Inswapper128ArcFace",
-            "SimSwapArcFace",
-            "GhostArcFace",
-            "CSCSArcFace",
-            "CSCSIDArcFace",
         ]
         # AlphaFace ships its own ArcFace->ID projection matrix; loaded on first use.
         self._alphaface_emap: np.ndarray | None = None
@@ -166,12 +151,9 @@ class FaceSwappers:
             )
             return None, None
 
-        if arcface_model == "CSCSArcFace":
-            embedding, cropped_image = self.recognize_cscs(img, kps)
-        else:
-            embedding, cropped_image = self.recognize(
-                arcface_model, img, kps, similarity_type=similarity_type
-            )
+        embedding, cropped_image = self.recognize(
+            arcface_model, img, kps, similarity_type=similarity_type
+        )
 
         return embedding, cropped_image
 
@@ -236,11 +218,6 @@ class FaceSwappers:
                 img = img * 255.0
             img.sub_(127.5).div_(127.5)
 
-        elif arcface_model == "SimSwapArcFace":
-            img.div_(255.0)
-            v2.functional.normalize(
-                img, (0.485, 0.456, 0.406), (0.229, 0.224, 0.225), inplace=True
-            )
         else:
             img.div_(127.5).sub_(1.0)
 
@@ -277,197 +254,9 @@ class FaceSwappers:
 
         return np.array(io_binding.copy_outputs_to_cpu()).flatten(), cropped_image
 
-    @torch.no_grad()
-    def preprocess_image_cscs(self, img, face_kps):
-        """
-        Preprocesses the image for the CSCS ArcFace models.
-        OPTIMIZED: Uses torchvision v2 for fast GPU affine transformations.
-        BUGFIX: Resolves skimage deprecation warning while keeping exact
-        mathematical alignment required by CSCS.
-        """
-        # OPTIMIZED: Fix deprecation warning using from_estimate
-        tform = trans.SimilarityTransform.from_estimate(
-            face_kps, self.models_processor.FFHQ_kps
-        )
-
-        # GPU Accelerated Affine Transformation (img is already a GPU Tensor here)
-        # We preserve the exact center=(0,0) geometry required by CSCS models.
-        temp = v2.functional.affine(
-            img,
-            angle=tform.rotation * 57.2958,  # Rad to Deg
-            translate=(tform.translation[0], tform.translation[1]),
-            scale=tform.scale,
-            shear=0.0,
-            center=(0, 0),
-        )
-
-        # Fast GPU Crop and Resize
-        temp = v2.functional.crop(temp, top=0, left=0, height=512, width=512)
-        image = self.resize_112(temp)
-
-        cropped_image = image.permute(1, 2, 0).clone()
-
-        if image.dtype == torch.uint8:
-            image = image.float()
-
-        # CLONE: Prevent cross-thread race conditions before in-place math
-        image = image.clone()
-
-        # OPTIMIZED: In-place division and normalization for CSCS [-1.0, 1.0] standard
-        image.div_(255.0)
-        v2.functional.normalize(image, (0.5, 0.5, 0.5), (0.5, 0.5, 0.5), inplace=True)
-
-        return torch.unsqueeze(image, 0).contiguous(), cropped_image
-
-    @torch.no_grad()
-    def recognize_cscs(self, img, face_kps):
-        img, cropped_image = self.preprocess_image_cscs(img, face_kps)
-
-        model_name = "CSCSArcFace"
-        model = self.models_processor.models.get(model_name)
-        if not model:
-            print("[ERROR] CSCSArcFace model not loaded in recognize_cscs.")
-            return None, None
-
-        io_binding = model.io_binding()
-
-        # SAFETY: Clear bindings to prevent thread caching errors
-        io_binding.clear_binding_inputs()
-        io_binding.clear_binding_outputs()
-
-        io_binding.bind_input(
-            name="input",
-            device_type=self.models_processor.device_type,
-            device_id=self.models_processor.binding_device_id,
-            element_type=np.float32,
-            shape=img.size(),
-            buffer_ptr=img.data_ptr(),
-        )
-        io_binding.bind_output(
-            name="output",
-            device_type=self.models_processor.device_type,
-            device_id=self.models_processor.binding_device_id,
-        )
-
-        self._run_model_with_lazy_build_check(model_name, model, io_binding)
-
-        output = io_binding.copy_outputs_to_cpu()[0]
-
-        # Exact p=2 normalization math required by CSCS
-        embedding = torch.from_numpy(output).to("cpu")
-        embedding = torch.nn.functional.normalize(embedding, dim=-1, p=2)
-        embedding = embedding.numpy().flatten()
-
-        embedding_id = self.recognize_cscs_id_adapter(img, None)
-
-        if embedding_id.size == embedding.size:
-            embedding = embedding + embedding_id
-
-        return embedding, cropped_image
-
-    @torch.no_grad()
-    def recognize_cscs_id_adapter(self, img, face_kps):
-        model_name = "CSCSIDArcFace"
-        model = self.models_processor.models.get(model_name)
-        if not model:
-            model = self.models_processor.load_model(model_name)
-
-        if not model:
-            print(f"[WARN] {model_name} model not loaded.")
-            return np.array([])
-
-        if face_kps is not None:
-            img, _ = self.preprocess_image_cscs(img, face_kps)
-
-        io_binding = model.io_binding()
-
-        # SAFETY: Clear bindings
-        io_binding.clear_binding_inputs()
-        io_binding.clear_binding_outputs()
-
-        io_binding.bind_input(
-            name="input",
-            device_type=self.models_processor.device_type,
-            device_id=self.models_processor.binding_device_id,
-            element_type=np.float32,
-            shape=img.size(),
-            buffer_ptr=img.data_ptr(),
-        )
-        io_binding.bind_output(
-            name="output",
-            device_type=self.models_processor.device_type,
-            device_id=self.models_processor.binding_device_id,
-        )
-
-        self._run_model_with_lazy_build_check(model_name, model, io_binding)
-
-        output = io_binding.copy_outputs_to_cpu()[0]
-
-        # Exact p=2 normalization math required by CSCS
-        embedding_id = torch.from_numpy(output).to("cpu")
-        embedding_id = torch.nn.functional.normalize(embedding_id, dim=-1, p=2)
-
-        return embedding_id.numpy().flatten()
-
-    def calc_swapper_latent_cscs(self, source_embedding: np.ndarray) -> np.ndarray:
-        latent = source_embedding.reshape((1, -1))
-        return latent
-
-    @torch.no_grad()
-    def run_swapper_cscs(
-        self, image: torch.Tensor, embedding: torch.Tensor, output: torch.Tensor
-    ) -> None:
-        model_name = "CSCS"
-        model = self._load_swapper_model(model_name)
-        if not model:
-            print("[ERROR] CSCS model not loaded.")
-            return
-
-        # SAFETY: Contiguous memory blocks required by TensorRT
-        if not image.is_contiguous():
-            image = image.contiguous()
-        if not embedding.is_contiguous():
-            embedding = embedding.contiguous()
-        if not output.is_contiguous():
-            output = output.contiguous()
-
-        io_binding = model.io_binding()
-
-        # SAFETY: Clear bindings
-        io_binding.clear_binding_inputs()
-        io_binding.clear_binding_outputs()
-
-        # Hardcoded IO names validated by standard CSCS export
-        io_binding.bind_input(
-            name="input_1",
-            device_type=self.models_processor.device_type,
-            device_id=self.models_processor.binding_device_id,
-            element_type=np.float32,
-            shape=(1, 3, 256, 256),
-            buffer_ptr=image.data_ptr(),
-        )
-        io_binding.bind_input(
-            name="input_2",
-            device_type=self.models_processor.device_type,
-            device_id=self.models_processor.binding_device_id,
-            element_type=np.float32,
-            shape=(1, 512),
-            buffer_ptr=embedding.data_ptr(),
-        )
-        io_binding.bind_output(
-            name="output",
-            device_type=self.models_processor.device_type,
-            device_id=self.models_processor.binding_device_id,
-            element_type=np.float32,
-            shape=(1, 3, 256, 256),
-            buffer_ptr=output.data_ptr(),
-        )
-
-        self._run_model_with_lazy_build_check(model_name, model, io_binding)
-
     def _calc_emap_latent(self, source_embedding: np.ndarray) -> np.ndarray:
         """FS-PERF-05: shared emap-based latent computation extracted from
-        calc_inswapper_latent and calc_swapper_latent_iss."""
+        calc_inswapper_latent."""
         n_e = source_embedding / l2norm(source_embedding)
         latent = n_e.reshape((1, -1))
         latent = np.dot(latent, self.models_processor.emap)
@@ -764,174 +553,3 @@ class FaceSwappers:
             )
 
             self._run_model_with_lazy_build_check(model_name, model, io_binding)
-
-    def calc_swapper_latent_ghost(self, source_embedding: np.ndarray) -> np.ndarray:
-        latent = source_embedding.reshape((1, -1))
-
-        return latent
-
-    def calc_swapper_latent_iss(
-        self, source_embedding: np.ndarray, version: str = "A"
-    ) -> np.ndarray:
-        # FS-PERF-05: reuse shared _ensure_emap / _calc_emap_latent helpers
-        if not self._ensure_emap():
-            print("[ERROR] Emap could not be loaded for latent calculation.")
-            n_e = source_embedding / l2norm(source_embedding)
-            return n_e.reshape((1, -1))
-
-        return self._calc_emap_latent(source_embedding)
-
-    @torch.no_grad()
-    def run_iss_swapper(
-        self,
-        image: torch.Tensor,
-        embedding: torch.Tensor,
-        output: torch.Tensor,
-        version: str = "A",
-    ) -> None:
-        model_name = f"InStyleSwapper256 Version {version}"
-        model = self._load_swapper_model(model_name)
-        if not model:
-            print(f"[ERROR] {model_name} model not loaded.")
-            return
-
-        io_binding = model.io_binding()
-        io_binding.bind_input(
-            name="target",
-            device_type=self.models_processor.device_type,
-            device_id=self.models_processor.binding_device_id,
-            element_type=np.float32,
-            shape=(1, 3, 256, 256),
-            buffer_ptr=image.data_ptr(),
-        )
-        io_binding.bind_input(
-            name="source",
-            device_type=self.models_processor.device_type,
-            device_id=self.models_processor.binding_device_id,
-            element_type=np.float32,
-            shape=(1, 512),
-            buffer_ptr=embedding.data_ptr(),
-        )
-        io_binding.bind_output(
-            name="output",
-            device_type=self.models_processor.device_type,
-            device_id=self.models_processor.binding_device_id,
-            element_type=np.float32,
-            shape=(1, 3, 256, 256),
-            buffer_ptr=output.data_ptr(),
-        )
-
-        # Run the model with lazy build handling
-        self._run_model_with_lazy_build_check(model_name, model, io_binding)
-
-    def calc_swapper_latent_simswap512(
-        self, source_embedding: np.ndarray
-    ) -> np.ndarray:
-        latent = source_embedding.reshape(1, -1)
-        # latent /= np.linalg.norm(latent)
-        latent = latent / np.linalg.norm(latent, axis=1, keepdims=True)
-        return latent
-
-    @torch.no_grad()
-    def run_swapper_simswap512(
-        self, image: torch.Tensor, embedding: torch.Tensor, output: torch.Tensor
-    ) -> None:
-        model_name = "SimSwap512"
-        model = self._load_swapper_model(model_name)
-        if not model:
-            print("[ERROR] SimSwap512 model not loaded.")
-            return
-
-        io_binding = model.io_binding()
-        io_binding.bind_input(
-            name="input",
-            device_type=self.models_processor.device_type,
-            device_id=self.models_processor.binding_device_id,
-            element_type=np.float32,
-            shape=(1, 3, 512, 512),
-            buffer_ptr=image.data_ptr(),
-        )
-        io_binding.bind_input(
-            name="onnx::Gemm_1",
-            device_type=self.models_processor.device_type,
-            device_id=self.models_processor.binding_device_id,
-            element_type=np.float32,
-            shape=(1, 512),
-            buffer_ptr=embedding.data_ptr(),
-        )
-        io_binding.bind_output(
-            name="output",
-            device_type=self.models_processor.device_type,
-            device_id=self.models_processor.binding_device_id,
-            element_type=np.float32,
-            shape=(1, 3, 512, 512),
-            buffer_ptr=output.data_ptr(),
-        )
-
-        # Run the model with lazy build handling
-        self._run_model_with_lazy_build_check(model_name, model, io_binding)
-
-    @torch.no_grad()
-    def run_swapper_ghostface(
-        self,
-        image: torch.Tensor,
-        embedding: torch.Tensor,
-        output: torch.Tensor,
-        swapper_model: str = "GhostFace-v2",
-    ) -> None:
-        model_name = None
-        if swapper_model == "GhostFace-v1":
-            model_name = "GhostFacev1"
-        elif swapper_model == "GhostFace-v2":
-            model_name = "GhostFacev2"
-        elif swapper_model == "GhostFace-v3":
-            model_name = "GhostFacev3"
-
-        if not model_name:
-            print(f"[ERROR] Unknown GhostFace model version: {swapper_model}")
-            return
-
-        ghostfaceswap_model = self._load_swapper_model(model_name)
-        if not ghostfaceswap_model:
-            print(f"[ERROR] {model_name} model not loaded.")
-            return
-
-        # FS-ROBUST-02: introspect output name dynamically instead of hardcoding node IDs
-        with self._io_cache_lock:
-            if ghostfaceswap_model not in self._session_io_name_cache:
-                self._session_io_name_cache[ghostfaceswap_model] = {
-                    "input": ghostfaceswap_model.get_inputs()[0].name,
-                    "outputs": [o.name for o in ghostfaceswap_model.get_outputs()],
-                }
-            output_name = self._session_io_name_cache[ghostfaceswap_model]["outputs"][0]
-
-        io_binding = ghostfaceswap_model.io_binding()
-        io_binding.bind_input(
-            name="target",
-            device_type=self.models_processor.device_type,
-            device_id=self.models_processor.binding_device_id,
-            element_type=np.float32,
-            shape=(1, 3, 256, 256),
-            buffer_ptr=image.data_ptr(),
-        )
-        io_binding.bind_input(
-            name="source",
-            device_type=self.models_processor.device_type,
-            device_id=self.models_processor.binding_device_id,
-            element_type=np.float32,
-            shape=(1, 512),
-            buffer_ptr=embedding.data_ptr(),
-        )
-        io_binding.bind_output(
-            name=output_name,
-            device_type=self.models_processor.device_type,
-            device_id=self.models_processor.binding_device_id,
-            element_type=np.float32,
-            shape=(1, 3, 256, 256),
-            buffer_ptr=output.data_ptr(),
-        )
-
-        # Run the model with lazy build handling
-        self._run_model_with_lazy_build_check(
-            model_name, ghostfaceswap_model, io_binding
-        )

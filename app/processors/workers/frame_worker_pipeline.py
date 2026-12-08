@@ -1,7 +1,6 @@
 import math
-import re
 from math import ceil
-from collections import OrderedDict, deque
+from collections import OrderedDict
 from typing import TYPE_CHECKING, Any, cast
 import threading
 import numpy as np
@@ -186,18 +185,16 @@ class PipelineProcessor:
         self,
         original_faces: tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor],
         swapper_model: str,
-        dfm_model_name: str | None,
         s_e: np.ndarray | None,
         t_e: np.ndarray | None,
         parameters: dict[str, Any],
         cmddebug: bool,
         tform: Any,
-    ) -> tuple[torch.Tensor | None, Any | None, int, torch.Tensor | list | None]:
+    ) -> tuple[torch.Tensor | None, int, torch.Tensor | list | None]:
         original_face_512, original_face_384, original_face_256, original_face_128 = (
             original_faces
         )
 
-        dfm_model_instance = None
         input_face_affined = None
         dim = 1
         latent = None
@@ -209,7 +206,7 @@ class PipelineProcessor:
                 print(
                     "[ERROR] calc_inswapper_latent returned None (emap unavailable). Skipping swap."
                 )
-                return input_face_affined, dfm_model_instance, dim, latent
+                return input_face_affined, dim, latent
 
             latent = (
                 torch.from_numpy(_s_latent_np)
@@ -259,7 +256,7 @@ class PipelineProcessor:
                 print(
                     "[ERROR] calc_swapper_latent_alphaface returned None. Skipping swap."
                 )
-                return input_face_affined, dfm_model_instance, dim, latent
+                return input_face_affined, dim, latent
 
             latent = (
                 torch.from_numpy(_s_latent_np)
@@ -276,7 +273,7 @@ class PipelineProcessor:
                         "[ERROR] calc_swapper_latent_alphaface returned None for the "
                         "target face. Skipping swap."
                     )
-                    return input_face_affined, dfm_model_instance, dim, None
+                    return input_face_affined, dim, None
                 dst_latent = (
                     torch.from_numpy(_t_latent_np)
                     .float()
@@ -300,119 +297,8 @@ class PipelineProcessor:
                 dim = 2
                 input_face_affined = original_face_256
 
-        elif swapper_model in (
-            "InStyleSwapper256 Version A",
-            "InStyleSwapper256 Version B",
-            "InStyleSwapper256 Version C",
-        ):
-            version = swapper_model[-1]
-            latent = (
-                torch.from_numpy(
-                    self.worker.function_worker.calc_swapper_latent_iss(s_e, version)
-                )
-                .float()
-                .to(self.worker.models_processor.device)
-            )
-            dst_latent = (
-                torch.from_numpy(
-                    self.worker.function_worker.calc_swapper_latent_iss(t_e, version)
-                )
-                .float()
-                .to(self.worker.models_processor.device)
-            )
-            latent = self._apply_likeness(latent, dst_latent, parameters)
+        return input_face_affined, dim, latent
 
-            if (
-                (
-                    parameters["SwapModelSelection"] == "InStyleSwapper256 Version A"
-                    and parameters["InStyleResAEnableToggle"]
-                )
-                or (
-                    parameters["SwapModelSelection"] == "InStyleSwapper256 Version B"
-                    and parameters["InStyleResBEnableToggle"]
-                )
-                or (
-                    parameters["SwapModelSelection"] == "InStyleSwapper256 Version C"
-                    and parameters["InStyleResCEnableToggle"]
-                )
-            ):
-                dim = 4
-                input_face_affined = original_face_512
-            else:
-                dim = 2
-                input_face_affined = original_face_256
-
-        elif swapper_model == "SimSwap512":
-            latent = (
-                torch.from_numpy(
-                    self.worker.function_worker.calc_swapper_latent_simswap512(s_e)
-                )
-                .float()
-                .to(self.worker.models_processor.device)
-            )
-            dst_latent = (
-                torch.from_numpy(
-                    self.worker.function_worker.calc_swapper_latent_simswap512(t_e)
-                )
-                .float()
-                .to(self.worker.models_processor.device)
-            )
-            latent = self._apply_likeness(latent, dst_latent, parameters)
-            dim = 4
-            input_face_affined = original_face_512
-
-        elif swapper_model in self.worker.GHOSTFACE_MODELS:
-            latent = (
-                torch.from_numpy(
-                    self.worker.function_worker.calc_swapper_latent_ghost(s_e)
-                )
-                .float()
-                .to(self.worker.models_processor.device)
-            )
-            dst_latent = (
-                torch.from_numpy(
-                    self.worker.function_worker.calc_swapper_latent_ghost(t_e)
-                )
-                .float()
-                .to(self.worker.models_processor.device)
-            )
-            latent = self._apply_likeness(latent, dst_latent, parameters)
-            dim = 2
-            input_face_affined = original_face_256
-
-        elif swapper_model == "CSCS":
-            latent = (
-                torch.from_numpy(
-                    self.worker.function_worker.calc_swapper_latent_cscs(s_e)
-                )
-                .float()
-                .to(self.worker.models_processor.device)
-            )
-            dst_latent = (
-                torch.from_numpy(
-                    self.worker.function_worker.calc_swapper_latent_cscs(t_e)
-                )
-                .float()
-                .to(self.worker.models_processor.device)
-            )
-            latent = self._apply_likeness(latent, dst_latent, parameters)
-            dim = 2
-            input_face_affined = original_face_256
-
-        elif swapper_model == "DeepFaceLive (DFM)" and dfm_model_name:
-            self.worker.function_worker.manage_dfm_swapper_model_state(
-                "DeepFaceLive (DFM)"
-            )
-            dfm_model_instance = self.worker.models_processor.load_dfm_model(
-                dfm_model_name
-            )
-            if dfm_model_instance is not None:
-                dfm_model_instance._dfm_filename_fallback = dfm_model_name
-            latent = []
-            input_face_affined = original_face_512
-            dim = 4
-
-        return input_face_affined, dfm_model_instance, dim, latent
     def _fix_drift_and_texture(
         self,
         current_face: torch.Tensor,
@@ -572,7 +458,6 @@ class PipelineProcessor:
         itex: int,
         dim: int,
         swapper_model: str,
-        dfm_model: Any | None,
         parameters: dict[str, Any],
     ) -> tuple[torch.Tensor, torch.Tensor]:
         if parameters["PreSwapSharpnessDecimalSlider"] != 1.0:
@@ -772,250 +657,6 @@ class PipelineProcessor:
 
                     input_face_affined = swapper_output.permute(1, 2, 0)
                     output = torch.clamp(input_face_affined * 255.0, 0, 255)
-
-        elif swapper_model in (
-            "InStyleSwapper256 Version A",
-            "InStyleSwapper256 Version B",
-            "InStyleSwapper256 Version C",
-        ):
-            version = swapper_model[-1]
-            dim_res = dim // 2
-            for k in range(itex):
-                prev_face = input_face_affined
-                temp_output = input_face_affined.clone()
-                tile_inputs = []
-                tile_outputs = []
-                tile_coords = []
-
-                for j in range(dim_res):
-                    for i in range(dim_res):
-                        tile = input_face_affined[j::dim_res, i::dim_res]
-                        t_in = tile.permute(2, 0, 1).contiguous().unsqueeze(0)
-                        t_out = torch.empty_like(t_in)
-                        tile_inputs.append(t_in)
-                        tile_outputs.append(t_out)
-                        tile_coords.append((j, i))
-
-                with torch.no_grad():
-                    for idx in range(len(tile_inputs)):
-                        self.worker.function_worker.run_iss_swapper(
-                            tile_inputs[idx], latent, tile_outputs[idx], version
-                        )
-
-                if self.worker.models_processor.device_type == "cuda":
-                    platform_support.blocking_stream_sync()
-
-                for idx, (j, i) in enumerate(tile_coords):
-                    res = (
-                        tile_inputs[idx]
-                        if tile_outputs[idx].sum() < 1.0
-                        else tile_outputs[idx]
-                    )
-                    temp_output[j::dim_res, i::dim_res] = res.squeeze(0).permute(
-                        1, 2, 0
-                    )
-
-                if use_mode_2:
-                    curr_chw = temp_output.permute(2, 0, 1)
-                    if k == 0:
-                        first_pass_face = curr_chw.clone()
-                    else:
-                        curr_chw = self._fix_drift_and_texture(
-                            curr_chw, first_pass_face
-                        )
-                        temp_output = curr_chw.permute(1, 2, 0)
-
-                input_face_affined = temp_output
-                output = torch.clamp(temp_output * 255.0, 0, 255)
-
-        elif swapper_model == "SimSwap512":
-            for k in range(itex):
-                prev_face = input_face_affined
-                input_face_disc = (
-                    input_face_affined.permute(2, 0, 1).unsqueeze(0).contiguous()
-                )
-                swapper_output = torch.empty(
-                    (1, 3, 512, 512),
-                    dtype=torch.float32,
-                    device=self.worker.models_processor.device,
-                ).contiguous()
-
-                self.worker.function_worker.run_swapper_simswap512(
-                    input_face_disc, latent, swapper_output
-                )
-                if self.worker.models_processor.device_type == "cuda":
-                    platform_support.blocking_stream_sync()
-
-                if swapper_output.abs().max() < 1e-4:
-                    swapper_output = input_face_disc
-                swapper_output = swapper_output.squeeze(0)
-
-                if use_mode_2:
-                    if k == 0:
-                        first_pass_face = swapper_output.clone()
-                    else:
-                        swapper_output = self._fix_drift_and_texture(
-                            swapper_output, first_pass_face
-                        )
-
-                swapper_output_hwc = swapper_output.permute(1, 2, 0)
-                input_face_affined = swapper_output_hwc
-                output = torch.clamp(swapper_output_hwc * 255.0, 0, 255)
-
-        elif swapper_model in self.worker.GHOSTFACE_MODELS:
-            for k in range(itex):
-                prev_face = input_face_affined
-
-                input_face_disc = torch.mul(input_face_affined, 255.0).permute(2, 0, 1)
-                input_face_disc = torch.div(input_face_disc.float(), 127.5)
-                input_face_disc = (
-                    torch.sub(input_face_disc, 1).unsqueeze(0).contiguous()
-                )
-
-                swapper_output = torch.empty(
-                    (1, 3, 256, 256),
-                    dtype=torch.float32,
-                    device=self.worker.models_processor.device,
-                ).contiguous()
-
-                self.worker.function_worker.run_swapper_ghostface(
-                    input_face_disc, latent, swapper_output, swapper_model
-                )
-                if self.worker.models_processor.device_type == "cuda":
-                    platform_support.blocking_stream_sync()
-
-                swapper_output = swapper_output[0]
-                if swapper_output.abs().mean() < 0.01:
-                    swapper_output = input_face_affined.permute(2, 0, 1) * 2.0 - 1.0
-
-                if use_mode_2:
-                    swapper_output = torch.add(torch.mul(swapper_output, 127.5), 127.5)
-                    curr_chw = torch.div(swapper_output, 255.0)
-
-                    if k == 0:
-                        first_pass_face = curr_chw.clone()
-                    else:
-                        curr_chw = self._fix_drift_and_texture(
-                            curr_chw, first_pass_face
-                        )
-
-                    input_face_affined = curr_chw.permute(1, 2, 0)
-                    output = torch.clamp(input_face_affined * 255.0, 0, 255)
-                else:
-                    swapper_output = swapper_output.permute(1, 2, 0)
-                    swapper_output = torch.add(torch.mul(swapper_output, 127.5), 127.5)
-
-                    input_face_affined = torch.div(swapper_output, 255.0)
-                    output = torch.clamp(swapper_output, 0, 255)
-
-        elif swapper_model == "CSCS":
-            for k in range(itex):
-                prev_face = input_face_affined
-                input_face_disc = input_face_affined.permute(2, 0, 1)
-                input_face_disc = v2.functional.normalize(
-                    input_face_disc, (0.5, 0.5, 0.5), (0.5, 0.5, 0.5), inplace=False
-                )
-                input_face_disc = input_face_disc.unsqueeze(0).contiguous()
-
-                swapper_output = torch.empty(
-                    (1, 3, 256, 256),
-                    dtype=torch.float32,
-                    device=self.worker.models_processor.device,
-                ).contiguous()
-
-                self.worker.function_worker.run_swapper_cscs(
-                    input_face_disc, latent, swapper_output
-                )
-                if self.worker.models_processor.device_type == "cuda":
-                    platform_support.blocking_stream_sync()
-
-                swapper_output = swapper_output.squeeze(0)
-                swapper_output = torch.add(torch.mul(swapper_output, 0.5), 0.5)
-
-                if use_mode_2:
-                    if k == 0:
-                        first_pass_face = swapper_output.clone()
-                    else:
-                        swapper_output = self._fix_drift_and_texture(
-                            swapper_output, first_pass_face
-                        )
-
-                    input_face_affined = swapper_output.permute(1, 2, 0)
-                    output = torch.clamp(input_face_affined * 255.0, 0, 255)
-                else:
-                    input_face_affined = swapper_output.permute(1, 2, 0)
-                    output = torch.clamp(input_face_affined * 255.0, 0, 255)
-
-        elif swapper_model == "DeepFaceLive (DFM)" and dfm_model:
-            if hasattr(dfm_model, "_cached_dfm_res"):
-                dfm_res = dfm_model._cached_dfm_res
-            else:
-                dfm_res = 256
-                queue = deque([dfm_model])
-                visited = set([id(dfm_model)])
-                found_res = None
-                while queue and not found_res:
-                    current = queue.popleft()
-                    if hasattr(current, "get_inputs") and callable(current.get_inputs):
-                        try:
-                            shape = current.get_inputs()[0].shape
-                            for s in shape:
-                                if isinstance(s, int) and s > 32 and s % 16 == 0:
-                                    found_res = s
-                                    break
-                        except Exception:
-                            pass
-                    if not found_res and hasattr(current, "__dict__"):
-                        for k, v in current.__dict__.items():
-                            if id(v) not in visited and not k.startswith("__"):
-                                visited.add(id(v))
-                                queue.append(v)
-                if found_res:
-                    dfm_res = found_res
-                elif hasattr(dfm_model, "_dfm_filename_fallback"):
-                    match = re.search(
-                        r"(128|192|224|256|320|384|448|512)",
-                        dfm_model._dfm_filename_fallback,
-                    )
-                    if match:
-                        dfm_res = int(match.group(1))
-                dfm_model._cached_dfm_res = dfm_res
-
-            if dfm_res != 512:
-                dfm_input = v2.functional.resize(
-                    original_face_512.float(),
-                    [dfm_res, dfm_res],
-                    interpolation=v2.InterpolationMode.BILINEAR,
-                    antialias=True,
-                ).to(original_face_512.dtype)
-            else:
-                dfm_input = original_face_512.clone()
-
-            with self.worker.models_processor.dfm_inference_lock:
-                if self.worker.models_processor.device_type == "cuda":
-                    platform_support.blocking_stream_sync()
-                out_celeb, _, _ = dfm_model.convert(
-                    dfm_input,
-                    parameters["DFMAmpMorphSlider"] / 100,
-                    rct=parameters["DFMRCTColorToggle"],
-                )
-
-            if isinstance(out_celeb, np.ndarray):
-                out_celeb = torch.from_numpy(out_celeb).to(original_face_512.device)
-
-            if getattr(out_celeb, "ndim", 0) != 3 or out_celeb.shape[2] != 3:
-                print(
-                    f"[WARN] DFM output shape unexpected: {out_celeb.shape}. Proceeding anyway."
-                )
-
-            if out_celeb.max() > 2.0:
-                out_celeb_float = out_celeb.float() / 255.0
-            else:
-                out_celeb_float = out_celeb.float()
-
-            input_face_affined = out_celeb_float
-            prev_face = out_celeb_float
-            output = out_celeb_float * 255.0
 
         if output.abs().max() < 30.0:
             print(
@@ -1501,7 +1142,6 @@ class PipelineProcessor:
         t_e: np.ndarray | None = None,
         parameters: dict[str, Any] | None = None,
         control: dict[str, Any] | None = None,
-        dfm_model_name: str | None = None,
         is_perspective_crop: bool = False,
         kv_map: dict[str, Any] | None = None,
         yawnet_deg: float | None = None,
@@ -1668,14 +1308,11 @@ class PipelineProcessor:
         swap = original_face_512
         prev_face = torch.div(original_face_512.float(), 255.0).permute(1, 2, 0)
 
-        if valid_s_e is not None or (
-            swapper_model == "DeepFaceLive (DFM)" and dfm_model_name
-        ):
-            input_face_affined, dfm_model_instance, dim, latent = (
+        if valid_s_e is not None:
+            input_face_affined, dim, latent = (
                 self.get_affined_face_dim_and_swapping_latents(
                     original_faces,
                     swapper_model,
-                    dfm_model_name,
                     valid_s_e,
                     valid_t_e,
                     parameters,
@@ -1708,7 +1345,6 @@ class PipelineProcessor:
                     itex,
                     dim,
                     swapper_model,
-                    dfm_model_instance,
                     parameters,
                 )
 
@@ -1738,9 +1374,6 @@ class PipelineProcessor:
                     {
                         "Inswapper128",
                         "AlphaFace",
-                        "InStyleSwapper256 Version A",
-                        "InStyleSwapper256 Version B",
-                        "InStyleSwapper256 Version C",
                     }
                 )
 
@@ -1770,11 +1403,10 @@ class PipelineProcessor:
                     )
                     sec_parameters["StrengthAmountSlider"] = sec_amount
 
-                    sec_input, sec_dfm, sec_dim, sec_latent = (
+                    sec_input, sec_dim, sec_latent = (
                         self.get_affined_face_dim_and_swapping_latents(
                             original_faces,
                             sec_model,
-                            dfm_model_name,
                             valid_s_e,
                             valid_t_e,
                             sec_parameters,
@@ -1808,7 +1440,6 @@ class PipelineProcessor:
                                 sec_itex,
                                 sec_dim,
                                 sec_model,
-                                sec_dfm,
                                 sec_parameters,
                             )
 

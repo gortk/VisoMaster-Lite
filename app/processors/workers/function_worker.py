@@ -270,7 +270,6 @@ class FunctionWorker:
             self.unload_face_editor_models()
             self.unload_perform_recast_models()
             self.mp.delete_models()
-            self.mp.delete_models_dfm()
 
             self.face_denoiser.unload_kv_extractor()
             if self.mp.clip_session:
@@ -472,54 +471,6 @@ class FunctionWorker:
         self, images: torch.Tensor, embedding: torch.Tensor, output: torch.Tensor
     ) -> None:
         self.face_swappers.run_swapper_alphaface_batched(images, embedding, output)
-
-    def calc_swapper_latent_iss(
-        self, source_embedding: np.ndarray, version: str = "A"
-    ) -> np.ndarray:
-        return self.face_swappers.calc_swapper_latent_iss(source_embedding, version)
-
-    def run_iss_swapper(
-        self, image: np.ndarray, embedding: np.ndarray, output: Any, version: str = "A"
-    ) -> None:
-        self.face_swappers.run_iss_swapper(image, embedding, output, version)
-
-    def calc_swapper_latent_simswap512(
-        self, source_embedding: np.ndarray
-    ) -> np.ndarray:
-        return self.face_swappers.calc_swapper_latent_simswap512(source_embedding)
-
-    def run_swapper_simswap512(
-        self, image: np.ndarray, embedding: np.ndarray, output: Any
-    ) -> None:
-        self.face_swappers.run_swapper_simswap512(image, embedding, output)
-
-    def calc_swapper_latent_ghost(self, source_embedding: np.ndarray) -> np.ndarray:
-        return self.face_swappers.calc_swapper_latent_ghost(source_embedding)
-
-    def run_swapper_ghostface(
-        self,
-        image: np.ndarray,
-        embedding: np.ndarray,
-        output: Any,
-        swapper_model: str = "GhostFace-v2",
-    ) -> None:
-        self.face_swappers.run_swapper_ghostface(
-            image, embedding, output, swapper_model
-        )
-
-    def calc_swapper_latent_cscs(self, source_embedding: np.ndarray) -> np.ndarray:
-        return self.face_swappers.calc_swapper_latent_cscs(source_embedding)
-
-    def run_swapper_cscs(
-        self, image: np.ndarray, embedding: np.ndarray, output: Any
-    ) -> None:
-        self.face_swappers.run_swapper_cscs(image, embedding, output)
-
-    def manage_dfm_swapper_model_state(self, swapper_model: str) -> None:
-        """Thread-safe state management for model switching."""
-        with self.mp.model_lock:
-            self.face_swappers._manage_model(swapper_model)
-            self.face_swappers.current_swapper_model = swapper_model  # type: ignore[assignment]
 
     # --- Face Editor Wrappers ---
 

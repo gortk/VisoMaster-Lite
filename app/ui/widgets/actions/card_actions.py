@@ -231,7 +231,7 @@ def find_target_faces(
                 input_size=(512, 512),
                 use_landmark_detection=control.get("LandmarkDetectToggle", False),
                 landmark_detect_mode=control.get(
-                    "LandmarkDetectModelSelection", "2D106Det"
+                    "LandmarkDetectModelSelection", "203"
                 ),
                 landmark_score=float(control.get("LandmarkDetectScoreSlider", 50))
                 / 100.0,

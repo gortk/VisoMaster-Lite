@@ -292,22 +292,12 @@ class VRProcessor:
             if target_face_button
             else None
         )
-        dfm_model_instance_local = None
-        if parameters_for_face["SwapModelSelection"] == "DeepFaceLive (DFM)":
-            dfm_model_name = parameters_for_face["DFMModelSelection"]
-            if dfm_model_name:
-                dfm_model_instance_local = self.worker.models_processor.load_dfm_model(
-                    dfm_model_name
-                )
 
         s_e_for_swap_core = s_e_for_swap_np if swap_button_is_checked_global else None
         vr_swap_mask_for_compare: torch.Tensor | None = None
 
         # --- Early Exit for No-Op Swaps ---
-        _is_dfm = parameters_for_face["SwapModelSelection"] == "DeepFaceLive (DFM)"
-        _has_input = (s_e_for_swap_core is not None) or (
-            _is_dfm and dfm_model_instance_local is not None
-        )
+        _has_input = s_e_for_swap_core is not None
         _force_swap = control_global.get("ForceSwapToggle", True)
 
         _should_run_pipeline = (
@@ -370,7 +360,6 @@ class VRProcessor:
                     t_e=t_e_for_swap_np,
                     parameters=_params_for_swap_vr,
                     control=control_global,
-                    dfm_model_name=parameters_for_face["DFMModelSelection"],
                     is_perspective_crop=True,
                     kv_map=kv_map_for_swap,
                 )

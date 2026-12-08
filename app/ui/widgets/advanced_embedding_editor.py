@@ -485,9 +485,7 @@ class EmbeddingGUI(QWidget):
         top_layout.addWidget(self.convert_button)
 
         self.model_combo = QComboBox()
-        self.model_combo.addItems(
-            ["Inswapper128ArcFace", "SimSwapArcFace", "GhostArcFace"]
-        )
+        self.model_combo.addItems(["Inswapper128ArcFace"])
         self.model_combo.setVisible(False)
         top_layout.addWidget(self.model_combo)
 

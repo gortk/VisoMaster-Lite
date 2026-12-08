@@ -3,8 +3,7 @@
 Design notes
 ------------
 * The dialog only ever lives in the GUI thread.  Everything that happens
-  elsewhere (probe retry loop, worker threads doing a first-run build, DFM
-  loads) talks to it through Qt signals, so the calls are queued onto the GUI
+  elsewhere (probe retry loop, worker threads doing a first-run build) talks to it through Qt signals, so the calls are queued onto the GUI
   thread and never touch widgets from a foreign thread.
 * The elapsed time is *derived* from ``time.monotonic()`` on every tick instead
   of being incremented, so a late tick (heavy load) never makes the clock drift.

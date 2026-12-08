@@ -13,31 +13,14 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
         "options": [
             "Inswapper128",
             "AlphaFace",
-            "InStyleSwapper256 Version A",
-            "InStyleSwapper256 Version B",
-            "InStyleSwapper256 Version C",
-            "DeepFaceLive (DFM)",
-            "SimSwap512",
-            "GhostFace-v1",
-            "GhostFace-v2",
-            "GhostFace-v3",
-            "CSCS",
         ],
         "default": "Inswapper128",
         "help": (
             "Choose which swapper model to use for face swapping.\n"
             "(VRAM costs are APPROXIMATE and only as a guide):\n\n"
             "• Inswapper128 — Fast, general-purpose; best for speed (~1–2 GB)\n"
-            "• GhostFace-v1 — Lightweight; fast face swapping (~1–2 GB)\n"
-            "• GhostFace-v2 — Lightweight; better identity/detail (~1–2 GB)\n"
-            "• GhostFace-v3 — Lightweight; strongest GhostFace variant (~1–2 GB)\n"
-            "• InStyleSwapper256 A — Style/lighting preservation (~2–3 GB)\n"
-            "• InStyleSwapper256 B — Style/lighting preservation (~2–3 GB)\n"
-            "• InStyleSwapper256 C — Style/lighting preservation (~2–3 GB)\n"
             "• AlphaFace — Strong identity; better for angled faces (~2–3 GB)\n"
-            "• CSCS — Strong identity preservation; challenging angles (~2–4 GB)\n"
-            "• SimSwap512 — High-resolution; fine detail and fidelity (~3–4 GB)\n"
-            "• DeepFaceLive (DFM) — High-quality video/character-specific swap (~3–5 GB+)\n\n"
+            "\n"
             "💡 Recommended models are: AlphaFace and Inswapper128"
             ),
         },
@@ -73,77 +56,6 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
                 "💡 Recommended to set this to 'Auto'"
             ),
         },
-        "InStyleResAEnableToggle": {
-            "level": 2,
-            "label": "512 Resolution",
-            "default": False,
-            "parentSelection": "SwapModelSelection",
-            "requiredSelectionValue": "InStyleSwapper256 Version A",
-            "help": (
-                "Enables 512-resolution processing for InStyleSwapper\n"
-                "Version A, similar to the 512 resolution option in\n"
-                "Inswapper."
-            ),
-        },
-        "InStyleResBEnableToggle": {
-            "level": 2,
-            "label": "512 Resolution",
-            "default": False,
-            "parentSelection": "SwapModelSelection",
-            "requiredSelectionValue": "InStyleSwapper256 Version B",
-            "help": (
-                "Enables 512-resolution processing for InStyleSwapper\n"
-                "Version B, similar to the 512 resolution option in\n"
-                "Inswapper."
-            ),
-        },
-        "InStyleResCEnableToggle": {
-            "level": 2,
-            "label": "512 Resolution",
-            "default": False,
-            "parentSelection": "SwapModelSelection",
-            "requiredSelectionValue": "InStyleSwapper256 Version C",
-            "help": (
-                "Enables 512-resolution processing for InStyleSwapper\n"
-                "Version C, similar to the 512 resolution option in\n"
-                "Inswapper."
-            ),
-        },
-        "DFMModelSelection": {
-            "level": 2,
-            "label": "DFM Model",
-            "options": lambda manager: manager.get_selection_values(),
-            "default": lambda manager: manager.get_default_value(),
-            "parentSelection": "SwapModelSelection",
-            "requiredSelectionValue": "DeepFaceLive (DFM)",
-            "help": (
-                "Selects which pretrained DeepFaceLive (DFM) model to\n"
-                "use for face swapping."
-            ),
-        },
-        "DFMAmpMorphSlider": {
-            "level": 2,
-            "label": "AMP Morph Factor",
-            "min_value": "1",
-            "max_value": "100",
-            "default": "50",
-            "step": 1,
-            "parentSelection": "SwapModelSelection",
-            "requiredSelectionValue": "DeepFaceLive (DFM)",
-            "help": (
-                "Adjusts the morph factor used by DFM AMP models."
-            ),
-        },
-        "DFMRCTColorToggle": {
-            "level": 2,
-            "label": "RCT Color Transfer",
-            "default": False,
-            "parentSelection": "SwapModelSelection",
-            "requiredSelectionValue": "DeepFaceLive (DFM)",
-            "help": (
-                "Enables RCT color transfer for DFM models."
-            ),
-        },
         "SecondarySwapperEnableToggle": {
             "level": 1,
             "label": "Secondary Swapper",
@@ -159,9 +71,6 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "options": [
                 "Inswapper128",
                 "AlphaFace",
-                "InStyleSwapper256 Version A",
-                "InStyleSwapper256 Version B",
-                "InStyleSwapper256 Version C",
             ],
             "default": "AlphaFace",
             "parentToggle": "SecondarySwapperEnableToggle",

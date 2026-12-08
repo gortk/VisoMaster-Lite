@@ -78,7 +78,7 @@ FACE_EDITOR_LAYOUT_DATA: Any = {  # noqa: F811
         "FaceEditorProfileSelection": {
             "level": 2,
             "label": "Expression Profile",
-            "options": lambda _dfm: face_editor_profile_actions.get_profile_names(),
+            "options": lambda _main_window: face_editor_profile_actions.get_profile_names(),
             "default": "none",
             "parentToggle": "FaceEditorEnableToggle",
             "requiredToggleValue": True,

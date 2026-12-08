@@ -47,7 +47,7 @@ from app.ui.widgets.swapper_layout_data import (
 from app.ui.widgets.settings_layout_data import SETTINGS_LAYOUT_DATA
 from app.ui.widgets.face_editor_layout_data import FACE_EDITOR_LAYOUT_DATA
 from app.helpers.app_metadata import get_app_display_metadata
-from app.helpers.miscellaneous import DFMModelManager, ParametersDict, ThumbnailManager
+from app.helpers.miscellaneous import ParametersDict, ThumbnailManager
 from app.helpers.typing_helper import (
     FacesParametersTypes,
     ParametersTypes,
@@ -155,7 +155,6 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
 
         # --- Initialize Managers ---
         self.thumbnail_manager = ThumbnailManager()
-        self.dfm_model_manager = DFMModelManager()
 
         self.parameters: FacesParametersTypes = {}
         self.default_parameters: ParametersTypes = ParametersDict({}, {})

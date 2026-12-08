@@ -369,6 +369,23 @@ _RESTORER_SELECTION_KEYS = (
     "FaceDetailerRestorerTypeSelection",
 )
 
+# Same idea for removed face swappers: primary falls back to Inswapper128, the
+# secondary swapper to AlphaFace (its default). Recognition models that only
+# served the removed swappers fall back to Inswapper128ArcFace.
+_REMOVED_SWAPPERS = (
+    "InStyleSwapper256 Version A",
+    "InStyleSwapper256 Version B",
+    "InStyleSwapper256 Version C",
+    "DeepFaceLive (DFM)",
+    "SimSwap512",
+    "GhostFace-v1",
+    "GhostFace-v2",
+    "GhostFace-v3",
+    "CSCS",
+)
+_REMOVED_LANDMARK_MODES = ("5", "68", "3d68", "98", "106")
+_REMOVED_ARCFACE_MODELS = ("SimSwapArcFace", "GhostArcFace", "CSCSArcFace")
+
 
 def sanitize_state_dictionary(loaded_dict: dict, reference_dict: dict) -> dict:
     """
@@ -385,6 +402,14 @@ def sanitize_state_dictionary(loaded_dict: dict, reference_dict: dict) -> dict:
             value = loaded_dict[key]
             if key in _RESTORER_SELECTION_KEYS and value in _REMOVED_RESTORER_REMAP:
                 value = _REMOVED_RESTORER_REMAP[value]
+            elif key == "SwapModelSelection" and value in _REMOVED_SWAPPERS:
+                value = "Inswapper128"
+            elif key == "SecondarySwapModelSelection" and value in _REMOVED_SWAPPERS:
+                value = "AlphaFace"
+            elif key == "LandmarkDetectModelSelection" and str(value) in _REMOVED_LANDMARK_MODES:
+                value = "203"
+            elif key == "RecognitionModelSelection" and value in _REMOVED_ARCFACE_MODELS:
+                value = "Inswapper128ArcFace"
             sanitized_dict[key] = value
         else:
             sanitized_dict[key] = default_value
