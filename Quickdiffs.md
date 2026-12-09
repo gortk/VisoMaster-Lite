@@ -11,6 +11,8 @@
 
 \+ Tabs above.
 
+\+ Better feedback for the user when the app is loading models.
+
 \+ Extension support: many features can be added in an optional way.
 
 \+ Job Manager is now an extension.
