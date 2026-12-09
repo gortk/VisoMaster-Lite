@@ -578,9 +578,10 @@ class StandardProcessor:
                                 control=control,
                                 kv_map=_reaging_kv,
                                 yawnet_deg=_yawnet_deg,
+                                face_id=target_face.face_id if target_face else None,
                             )
                             if edit_button_is_checked_global and any(
-                                params[f]
+                                params.get(f, False)
                                 for f in (
                                     "FaceMakeupEnableToggle",
                                     "HairMakeupEnableToggle",
@@ -731,10 +732,11 @@ class StandardProcessor:
                                     control=control,
                                     kv_map=_reaging_kv,
                                     yawnet_deg=_yawnet_deg_b,
+                                    face_id=getattr(best_target, "face_id", None),
                                 )
                             )
                             if edit_button_is_checked_global and any(
-                                params[f]
+                                params.get(f, False)
                                 for f in (
                                     "FaceMakeupEnableToggle",
                                     "HairMakeupEnableToggle",

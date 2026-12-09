@@ -19,6 +19,7 @@ import numpy as np
 from app.processors.utils import faceutil
 from app.processors.utils import platform_support
 from app.processors.utils import gpu_profile as _gp
+from app.processors.utils.iso_noise_estimator import estimate_iso_noise
 
 from app.helpers.miscellaneous import (
     compute_auto_kps_offsets,
@@ -699,6 +700,128 @@ class FrameWorker(threading.Thread):
                 self._auto_kps_warned = True
                 print(f"[WARN] Automatic Keypoints Scale analysis failed: {e}")
             return None
+
+    # --- Automatic ISO Noise ------------------------------------------------------
+    # The noise of the target image is measured on a region around the face (see
+    # iso_noise_estimator) and reproduced on the swap. Noise hardly changes from one
+    # frame to the next, so a measurement is reused for a few frames and blended with
+    # the previous one to keep the result steady.
+    _ISO_AUTO_REGION_SIDE = 384  # px, region around the face (not resized)
+    _ISO_AUTO_FALLBACK_SIDE = 640  # px, used when the first region is too textured
+    _ISO_AUTO_REFRESH_FRAMES = 8  # re-measure after this many frames
+    _ISO_AUTO_CONTINUITY_FRAMES = 60  # blend with the previous value within this range
+    _ISO_AUTO_SMOOTHING = 0.35  # weight of a new measurement when blending
+    _ISO_AUTO_MAX_STATES = 64
+
+    def _compute_auto_iso_noise(
+        self,
+        img: torch.Tensor,
+        kps_5: np.ndarray | None,
+        parameters: Any,
+        face_id: Any = None,
+    ) -> tuple[float, float, float] | None:
+        """
+        "Automatic ISO Noise": returns the (amount, color noise %, grain size) that
+        make the simulated noise match the noise of the target image, or None when
+        the feature is off. If the noise cannot be measured the last good value is
+        kept, or no noise is added at all.
+
+        Must be called with the unmodified target frame (RGB, CHW).
+        """
+        if not parameters.get("ISONoiseAutoEnableToggle", False):
+            return None
+        values = self._auto_iso_values(img, kps_5, face_id)
+        self._publish_auto_iso(face_id, values)
+        return values
+
+    def _auto_iso_values(
+        self, img: torch.Tensor, kps_5: np.ndarray | None, face_id: Any
+    ) -> tuple[float, float, float]:
+        state = getattr(self.main_window, "_iso_auto_state", None)
+        lock = getattr(self.main_window, "_iso_auto_lock", None)
+        if state is None or lock is None:
+            return self._analyse_auto_iso(img, kps_5) or (0.0, 0.0, 0.0)
+
+        media = getattr(
+            getattr(self.main_window, "video_processor", None), "media_path", None
+        )
+        key = (str(face_id), str(media))
+        frame = int(self.frame_number) if self.frame_number is not None else 0
+
+        with lock:
+            entry = state.get(key)
+        if entry is not None and abs(frame - entry[0]) < self._ISO_AUTO_REFRESH_FRAMES:
+            return entry[1]
+
+        fresh = self._analyse_auto_iso(img, kps_5)
+        with lock:
+            previous = state.get(key)
+            if fresh is None:
+                return previous[1] if previous is not None else (0.0, 0.0, 0.0)
+            values = fresh
+            if (
+                previous is not None
+                and abs(frame - previous[0]) <= self._ISO_AUTO_CONTINUITY_FRAMES
+            ):
+                w = self._ISO_AUTO_SMOOTHING
+                values = tuple(
+                    w * new + (1.0 - w) * old for new, old in zip(fresh, previous[1])
+                )  # type: ignore[assignment]
+            state[key] = (frame, values)  # type: ignore[assignment]
+            while len(state) > self._ISO_AUTO_MAX_STATES:
+                state.pop(next(iter(state)))
+        return values  # type: ignore[return-value]
+
+    def _analyse_auto_iso(
+        self, img: torch.Tensor, kps_5: np.ndarray | None
+    ) -> tuple[float, float, float] | None:
+        try:
+            h, w = int(img.shape[-2]), int(img.shape[-1])
+            cx, cy, face_side = w / 2.0, h / 2.0, float(min(h, w))
+            if kps_5 is not None and len(kps_5) >= 5:
+                box = self._bbox_from_kps5(kps_5)
+                cx, cy = (box[0] + box[2]) / 2.0, (box[1] + box[3]) / 2.0
+                face_side = max(float(box[2] - box[0]), float(box[3] - box[1]))
+
+            sides = (
+                float(np.clip(face_side * 3.0, 96.0, self._ISO_AUTO_REGION_SIDE)),
+                float(self._ISO_AUTO_FALLBACK_SIDE),
+            )
+            for side in sides:
+                side_px = int(min(side, h, w))
+                x0 = int(np.clip(cx - side_px / 2.0, 0, w - side_px))
+                y0 = int(np.clip(cy - side_px / 2.0, 0, h - side_px))
+                region = img[:, y0 : y0 + side_px, x0 : x0 + side_px]
+                if region.dtype != torch.uint8:
+                    region = region.clamp(0, 255).to(torch.uint8)
+                rgb = region.permute(1, 2, 0).contiguous().cpu().numpy()
+                result = estimate_iso_noise(rgb)
+                if result is not None:
+                    return (
+                        round(result[0], 2),
+                        float(round(result[1])),
+                        round(result[2], 2),
+                    )
+            return None
+        except Exception as e:  # never let an analysis failure break the swap
+            if not getattr(self, "_auto_iso_warned", False):
+                self._auto_iso_warned = True
+                print(f"[WARN] Automatic ISO Noise analysis failed: {e}")
+            return None
+
+    def _publish_auto_iso(
+        self, face_id: Any, values: tuple[float, float, float]
+    ) -> None:
+        """Mirror the automatic values into the ISO noise sliders (GUI thread, via signal)."""
+        if face_id is None:
+            return
+        try:
+            amount, chroma, grain = values
+            self.main_window.iso_auto_values_signal.emit(
+                str(face_id), float(amount), float(chroma), float(grain)
+            )
+        except Exception:
+            pass  # display only; never affect processing
 
     def _find_best_target_match(
         self,

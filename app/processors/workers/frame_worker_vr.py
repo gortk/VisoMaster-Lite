@@ -362,6 +362,7 @@ class VRProcessor:
                     control=control_global,
                     is_perspective_crop=True,
                     kv_map=kv_map_for_swap,
+                    face_id=getattr(target_face_button, "face_id", None),
                 )
             except Exception as e_swap_core:
                 print(

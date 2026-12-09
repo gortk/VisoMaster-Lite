@@ -891,6 +891,7 @@ def set_widgets_values_using_face_id_parameters(
         from app.ui.widgets.actions import control_actions
 
         control_actions.sync_kps_auto_scale_state(main_window)
+        control_actions.sync_iso_auto_state(main_window)
         # Trigger a single refresh only if this function owns the outermost batch scope.
         if not previous_batch_flag:
             refresh_frame(main_window)

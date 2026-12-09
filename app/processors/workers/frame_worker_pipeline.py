@@ -1145,6 +1145,7 @@ class PipelineProcessor:
         is_perspective_crop: bool = False,
         kv_map: dict[str, Any] | None = None,
         yawnet_deg: float | None = None,
+        face_id: Any = None,
     ) -> tuple[torch.Tensor, torch.Tensor | None, torch.Tensor | None]:
         valid_s_e = s_e if isinstance(s_e, np.ndarray) else None
         valid_t_e = t_e if isinstance(t_e, np.ndarray) else None
@@ -2805,6 +2806,13 @@ class PipelineProcessor:
         iso_noise_amount = float(parameters["ColorNoiseDecimalSlider"])
         iso_noise_chroma = float(parameters.get("ISONoiseChromaSlider", 35))
         iso_noise_grain = float(parameters.get("ISONoiseGrainDecimalSlider", 0.8))
+        if parameters.get("ISONoiseAutoEnableToggle", False):
+            # Automatic ISO Noise: match the noise of the (untouched) target frame.
+            _auto_iso = self.worker._compute_auto_iso_noise(
+                img, kps_5, parameters, face_id=face_id
+            )
+            if _auto_iso is not None:
+                iso_noise_amount, iso_noise_chroma, iso_noise_grain = _auto_iso
 
         # Perspective crops (VR) are pasted back elsewhere, so the noise has to be
         # added here. In the normal path it is added after the paste-back, at the

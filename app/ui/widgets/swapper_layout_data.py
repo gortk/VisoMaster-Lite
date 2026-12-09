@@ -1864,6 +1864,22 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "step": 1,
             "help": "Combined masks blending distance. It is not applied to the border masks.",
         },
+        "ISONoiseAutoEnableToggle": {
+            "level": 1,
+            "label": "Automatic ISO Noise 💬",
+            "default": False,
+            "exec_function": control_actions.handle_iso_auto_toggle,
+            "exec_function_args": [],
+            "help": (
+                "Measures the noise of the target image around each face and sets \n"
+                "ISO Noise Simulation, Color Noise and Grain Size so the swap gets the \n"
+                "same noise as the rest of the picture.\n"
+                "The three manual sliders are ignored while this is enabled; they show \n"
+                "the values being used.\n"
+                "💡 If the noise cannot be measured, the last good value is kept (no noise at first).\n"
+                "   Costs a small CPU analysis every 8 frames."
+            ),
+        },
         "ColorNoiseDecimalSlider": {
             "level": 1,
             "label": "ISO Noise Simulation",

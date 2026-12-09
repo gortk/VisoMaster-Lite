@@ -3,6 +3,7 @@ from typing import Dict, Optional
 from pathlib import Path
 from functools import partial
 import copy
+import threading
 
 from PySide6 import QtWidgets, QtGui
 from PySide6 import QtCore
@@ -91,6 +92,8 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
     display_messagebox_signal = QtCore.Signal(str, str, QtWidgets.QWidget)
     # Automatic Keypoints Scale: (face_id, x, y, scale) computed on a worker thread
     kps_auto_values_signal = QtCore.Signal(str, int, int, int)
+    # Automatic ISO Noise: (face_id, amount, color noise %, grain size) from a worker thread
+    iso_auto_values_signal = QtCore.Signal(str, float, float, float)
 
     def initialize_variables(self):
         self.video_loader_worker: ui_workers.TargetMediaLoaderWorker | None = None
@@ -157,6 +160,9 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         self.thumbnail_manager = ThumbnailManager()
 
         self.parameters: FacesParametersTypes = {}
+        # Automatic ISO Noise: measurements shared by the frame workers.
+        self._iso_auto_state: dict = {}
+        self._iso_auto_lock = threading.Lock()
         self.default_parameters: ParametersTypes = ParametersDict({}, {})
         self.copied_parameters: ParametersTypes = {}
         self.current_widget_parameters: ParametersTypes = {}
@@ -228,6 +234,9 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         )
         self.kps_auto_values_signal.connect(
             partial(control_actions.show_kps_auto_values, self)
+        )
+        self.iso_auto_values_signal.connect(
+            partial(control_actions.show_iso_auto_values, self)
         )
         self.last_seek_read_failed = False
         self.embedding_editor_window = None

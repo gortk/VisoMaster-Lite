@@ -106,8 +106,13 @@ def _validate_settings(data):
     for key in FACE_EDITOR_SETTINGS_KEYS:
         if key not in data:
             continue
+        spec = layout.get(key)
+        if spec is None:
+            # Stale key: older profiles (and the key list above) still carry
+            # settings that no longer have a widget (e.g. FaceEditorBlurAmountSlider,
+            # the *Makeup* controls). Ignore them instead of failing the whole profile.
+            continue
         value = data[key]
-        spec = layout[key]
         if "Toggle" in key:
             if type(value) is not bool:
                 raise ValueError(f"{key} must be true or false.")

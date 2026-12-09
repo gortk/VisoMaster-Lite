@@ -1051,6 +1051,18 @@ def handle_kps_auto_scale_toggle(main_window: "MainWindow", new_value: bool) -> 
 def _apply_kps_auto_scale_state(
     main_window: "MainWindow", new_value: bool, restore_manual_values: bool
 ) -> None:
+    _set_auto_sliders_state(
+        main_window, _KPS_AUTO_SLIDERS, new_value, restore_manual_values
+    )
+
+
+def _set_auto_sliders_state(
+    main_window: "MainWindow",
+    slider_names: tuple[str, ...],
+    new_value: bool,
+    restore_manual_values: bool,
+) -> None:
+    """Enable/grey out the manual sliders that an automatic mode drives."""
     manual_enabled = not bool(new_value)
 
     face_id = main_window.selected_target_face_id
@@ -1058,14 +1070,17 @@ def _apply_kps_auto_scale_state(
     if not stored:
         stored = main_window.current_widget_parameters or {}
 
-    for slider_name in _KPS_AUTO_SLIDERS:
+    for slider_name in slider_names:
         slider = main_window.parameter_widgets.get(slider_name)
         if slider is None:
             continue
 
         if manual_enabled and restore_manual_values:
             # Automatic mode switched off: show the user's own manual values again.
-            slider.setValue(int(stored.get(slider_name, slider.default_value)))
+            scale = getattr(slider, "scale_factor", 1)
+            default = slider.default_value / scale
+            value = stored.get(slider_name, default)
+            slider.setValue(value if scale != 1 else int(value))
 
         slider.setEnabled(manual_enabled)
         for attr in (
@@ -1077,6 +1092,81 @@ def _apply_kps_auto_scale_state(
             sub_widget = getattr(slider, attr, None)
             if sub_widget:
                 sub_widget.setEnabled(manual_enabled)
+
+
+_ISO_AUTO_SLIDERS = (
+    "ColorNoiseDecimalSlider",
+    "ISONoiseChromaSlider",
+    "ISONoiseGrainDecimalSlider",
+)
+
+
+def _show_value_only(slider, value) -> None:
+    """Move a slider and its text box without touching the stored parameter.
+
+    Signals are blocked so the change is not treated as the user editing the value
+    (which would overwrite the manual setting and trigger another frame refresh).
+    """
+    line_edit = getattr(slider, "line_edit", None)
+    slider.blockSignals(True)
+    if line_edit is not None:
+        line_edit.blockSignals(True)
+    try:
+        slider.setValue(value)
+    finally:
+        slider.blockSignals(False)
+        if line_edit is not None:
+            line_edit.blockSignals(False)
+
+
+def show_iso_auto_values(
+    main_window: "MainWindow",
+    face_id: str,
+    amount: float,
+    chroma: float,
+    grain: float,
+) -> None:
+    """Display the automatically measured ISO noise values in the (greyed-out) sliders.
+
+    Runs on the GUI thread (queued signal from the frame workers). Display only: the
+    manual values stay stored and come back when the automatic mode is switched off.
+    """
+    if str(face_id) != str(main_window.selected_target_face_id):
+        return
+    toggle = main_window.parameter_widgets.get("ISONoiseAutoEnableToggle")
+    if toggle is None or not toggle.isChecked():
+        return
+
+    for slider_name, value in zip(_ISO_AUTO_SLIDERS, (amount, chroma, grain)):
+        slider = main_window.parameter_widgets.get(slider_name)
+        if slider is None:
+            continue
+        if slider_name == "ISONoiseChromaSlider":
+            value = int(round(value))
+        if abs(float(slider.value()) - float(value)) > 1e-6:
+            _show_value_only(slider, value)
+
+
+def sync_iso_auto_state(main_window: "MainWindow") -> None:
+    """Re-apply the grey-out state of the ISO noise sliders from the toggle's value.
+
+    Needed after loading a workspace, preset or target face with the toggle already
+    on, because toggle exec functions only run when the value changes.
+    """
+    toggle = main_window.parameter_widgets.get("ISONoiseAutoEnableToggle")
+    if toggle is None:
+        return
+    try:
+        _set_auto_sliders_state(
+            main_window, _ISO_AUTO_SLIDERS, bool(toggle.isChecked()), False
+        )
+    except Exception as e:
+        print(f"[WARN] Could not sync Automatic ISO Noise state: {e}")
+
+
+def handle_iso_auto_toggle(main_window: "MainWindow", new_value: bool) -> None:
+    """Grey out the manual ISO noise sliders while the automatic mode drives them."""
+    _set_auto_sliders_state(main_window, _ISO_AUTO_SLIDERS, new_value, True)
 
 
 def handle_ff_auto_quality_toggle(main_window: "MainWindow", new_value: bool) -> None:

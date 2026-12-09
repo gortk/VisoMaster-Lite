@@ -1,3 +1,7 @@
+### 1.0.25
+
+- New Automatic ISO simulation. Like the "Automatic Keypoints Scale" but for ISO adjustments.
+
 ### 1.0.24
 
 - Removed face swap models InStyleSwapper (all), DeepFaceLive, SimSwap512, GhostFace, CSCS.
