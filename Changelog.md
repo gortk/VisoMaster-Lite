@@ -1,3 +1,10 @@
+### 1.0.26
+
+- New Automatic Blend Softening for restorers. Like the "Automatic Keypoints Scale" but for "Auto Blend Softening".
+  What this does is analize the image and try to automatically match the resolution "blur" of the original image
+  and try to match the donor face to that so it doesn't look sharper or too blurry. It also controls the 
+  "Sharpness" slider automatically.
+
 ### 1.0.25
 
 - New Automatic ISO simulation. Like the "Automatic Keypoints Scale" but for ISO adjustments.

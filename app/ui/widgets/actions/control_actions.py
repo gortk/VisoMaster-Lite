@@ -1164,6 +1164,148 @@ def sync_iso_auto_state(main_window: "MainWindow") -> None:
         print(f"[WARN] Could not sync Automatic ISO Noise state: {e}")
 
 
+# restorer slot -> (Auto Blend Softening toggle, Blend slider it replaces,
+#                   Automatic Sharpness toggle, Adjust Sharpness slider it replaces)
+_RESTORER_AUTO_BLEND = {
+    1: (
+        "FaceRestorerAutoEnableToggle",
+        "FaceRestorerBlendSlider",
+        "FaceRestorerAutoSharpAutoEnableToggle",
+        "FaceRestorerAutoSharpAdjustSlider",
+    ),
+    2: (
+        "FaceRestorerAutoEnable2Toggle",
+        "FaceRestorerBlend2Slider",
+        "FaceRestorerAutoSharpAuto2EnableToggle",
+        "FaceRestorerAutoSharpAdjust2Slider",
+    ),
+}
+
+
+def _restorer_auto_flags(
+    main_window: "MainWindow",
+    slot: int,
+    blend_override: bool | None = None,
+    sharp_override: bool | None = None,
+) -> tuple[bool, bool]:
+    """(Auto Blend Softening on, Automatic Sharpness on) for a restorer slot.
+
+    A toggle's own handler passes its new value as an override, because the widget
+    state may not be settled yet when the exec function runs.
+    """
+    blend_name, _, sharp_name, _ = _RESTORER_AUTO_BLEND[int(slot)]
+
+    def flag(name: str, override: bool | None) -> bool:
+        if override is not None:
+            return bool(override)
+        widget = main_window.parameter_widgets.get(name)
+        return bool(widget.isChecked()) if widget is not None else False
+
+    return flag(blend_name, blend_override), flag(sharp_name, sharp_override)
+
+
+def _apply_restorer_auto_state(
+    main_window: "MainWindow",
+    slot: int,
+    restore_manual_values: bool,
+    blend_override: bool | None = None,
+    sharp_override: bool | None = None,
+) -> None:
+    """Grey out the Blend / Adjust Sharpness sliders that the automatic modes drive."""
+    auto_blend, auto_sharp = _restorer_auto_flags(
+        main_window, slot, blend_override, sharp_override
+    )
+    _, blend_slider, _, sharp_slider = _RESTORER_AUTO_BLEND[int(slot)]
+    _set_auto_sliders_state(
+        main_window, (blend_slider,), auto_blend, restore_manual_values
+    )
+    _set_auto_sliders_state(
+        main_window, (sharp_slider,), auto_blend and auto_sharp, restore_manual_values
+    )
+
+
+def show_restorer_auto_blend(
+    main_window: "MainWindow", face_id: str, slot: int, percent: int
+) -> None:
+    """Display the blend chosen by Auto Blend Softening in the (greyed-out) Blend slider.
+
+    Runs on the GUI thread (queued signal from the frame workers). Display only: the
+    manual blend stays stored and comes back when Auto Blend Softening is switched off.
+    """
+    if str(face_id) != str(main_window.selected_target_face_id):
+        return
+    names = _RESTORER_AUTO_BLEND.get(int(slot))
+    if names is None:
+        return
+    toggle = main_window.parameter_widgets.get(names[0])
+    slider = main_window.parameter_widgets.get(names[1])
+    if toggle is None or slider is None or not toggle.isChecked():
+        return
+    if int(slider.value()) != int(percent):
+        _show_value_only(slider, int(percent))
+
+
+def show_restorer_auto_sharpness(
+    main_window: "MainWindow", face_id: str, slot: int, value: int
+) -> None:
+    """Display the automatic Adjust Sharpness value in the (greyed-out) slider.
+
+    Runs on the GUI thread (queued signal from the frame workers). Display only: the
+    manual value stays stored and comes back when Automatic Sharpness is switched off.
+    """
+    if str(face_id) != str(main_window.selected_target_face_id):
+        return
+    names = _RESTORER_AUTO_BLEND.get(int(slot))
+    if names is None:
+        return
+    blend_toggle = main_window.parameter_widgets.get(names[0])
+    sharp_toggle = main_window.parameter_widgets.get(names[2])
+    slider = main_window.parameter_widgets.get(names[3])
+    if (
+        blend_toggle is None
+        or sharp_toggle is None
+        or slider is None
+        or not blend_toggle.isChecked()
+        or not sharp_toggle.isChecked()
+    ):
+        return
+    if int(slider.value()) != int(value):
+        _show_value_only(slider, int(value))
+
+
+def handle_restorer_auto_blend_toggle(
+    main_window: "MainWindow", new_value: bool, slot: int
+) -> None:
+    """Auto Blend Softening toggled: update the Blend and Adjust Sharpness sliders."""
+    if int(slot) in _RESTORER_AUTO_BLEND:
+        _apply_restorer_auto_state(
+            main_window, slot, True, blend_override=bool(new_value)
+        )
+
+
+def handle_restorer_auto_sharp_toggle(
+    main_window: "MainWindow", new_value: bool, slot: int
+) -> None:
+    """Automatic Sharpness toggled: update the Adjust Sharpness slider."""
+    if int(slot) in _RESTORER_AUTO_BLEND:
+        _apply_restorer_auto_state(
+            main_window, slot, True, sharp_override=bool(new_value)
+        )
+
+
+def sync_restorer_auto_blend_state(main_window: "MainWindow") -> None:
+    """Re-apply the grey-out state of the restorer sliders from the toggles' values.
+
+    Needed after loading a workspace, preset or target face with a toggle already on,
+    because toggle exec functions only run when the value changes.
+    """
+    for slot in _RESTORER_AUTO_BLEND:
+        try:
+            _apply_restorer_auto_state(main_window, slot, False)
+        except Exception as e:
+            print(f"[WARN] Could not sync Auto Blend Softening state: {e}")
+
+
 def handle_iso_auto_toggle(main_window: "MainWindow", new_value: bool) -> None:
     """Grey out the manual ISO noise sliders while the automatic mode drives them."""
     _set_auto_sliders_state(main_window, _ISO_AUTO_SLIDERS, new_value, True)

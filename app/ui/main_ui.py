@@ -94,6 +94,10 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
     kps_auto_values_signal = QtCore.Signal(str, int, int, int)
     # Automatic ISO Noise: (face_id, amount, color noise %, grain size) from a worker thread
     iso_auto_values_signal = QtCore.Signal(str, float, float, float)
+    # Auto Blend Softening: (face_id, restorer slot 1|2, blend %) from a worker thread
+    restorer_auto_blend_signal = QtCore.Signal(str, int, int)
+    # Auto Blend Softening, automatic sharpness: (face_id, restorer slot 1|2, Adjust Sharpness)
+    restorer_auto_sharp_signal = QtCore.Signal(str, int, int)
 
     def initialize_variables(self):
         self.video_loader_worker: ui_workers.TargetMediaLoaderWorker | None = None
@@ -163,6 +167,9 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         # Automatic ISO Noise: measurements shared by the frame workers.
         self._iso_auto_state: dict = {}
         self._iso_auto_lock = threading.Lock()
+        # Automatic Sharpness (Auto Blend Softening): measurements shared by the workers.
+        self._sharp_auto_state: dict = {}
+        self._sharp_auto_lock = threading.Lock()
         self.default_parameters: ParametersTypes = ParametersDict({}, {})
         self.copied_parameters: ParametersTypes = {}
         self.current_widget_parameters: ParametersTypes = {}
@@ -237,6 +244,12 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         )
         self.iso_auto_values_signal.connect(
             partial(control_actions.show_iso_auto_values, self)
+        )
+        self.restorer_auto_blend_signal.connect(
+            partial(control_actions.show_restorer_auto_blend, self)
+        )
+        self.restorer_auto_sharp_signal.connect(
+            partial(control_actions.show_restorer_auto_sharpness, self)
         )
         self.last_seek_read_failed = False
         self.embedding_editor_window = None

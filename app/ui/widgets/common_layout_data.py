@@ -83,10 +83,31 @@ COMMON_LAYOUT_DATA: Any = {
             "default": False,
             "parentToggle": "FaceRestorerEnableToggle",
             "requiredToggleValue": True,
+            "exec_function": control_actions.handle_restorer_auto_blend_toggle,
+            "exec_function_args": [1],
             "help": (
                 "Automatically blurs the donor face to match the rest of the target image resolution.\n"
                 "💡 This option is a per-swap use case.\n"
-                "   It blurs the image out to match the target image's resolution."
+                "   It blurs the image out to match the target image's resolution.\n"
+                "ℹ  The Blend slider is ignored while this is enabled; it shows the blend being used."
+            ),
+        },
+        "FaceRestorerAutoSharpAutoEnableToggle": {
+            "level": 3,
+            "label": "Automatic Sharpness 💬",
+            "default": True,
+            "parentToggle": "FaceRestorerEnableToggle & FaceRestorerAutoEnableToggle",
+            "requiredToggleValue": True,
+            "exec_function": control_actions.handle_restorer_auto_sharp_toggle,
+            "exec_function_args": [1],
+            "help": (
+                "Sets 'Adjust Sharpness' automatically.\n"
+                "The sharpness the blend is matched to is the target face's, but with the \n"
+                "sharpness that camera noise adds taken out (the ISO noise simulation adds \n"
+                "it back), and softened toward the surrounding picture when that is blurrier \n"
+                "than the face.\n"
+                "💡 Untick it to adjust the sharpness manually.\n"
+                "ℹ  Very noisy targets make the noise correction less precise."
             ),
         },
         "FaceRestorerAutoSharpAdjustSlider": {
@@ -103,7 +124,8 @@ COMMON_LAYOUT_DATA: Any = {
                 "💡 This option lets you manually adjust the blur/sharpness of the donor face.\n"
                 "   It doesn't do magic, it works with the current embedding/face resolution\n"
                 "   meaning you cannot make your donor face sharper than it originally was.\n"
-                "ℹ   the 'Sharpness Mask' option is not visible but its active"
+                "ℹ   the 'Sharpness Mask' option is not visible but its active\n"
+                "ℹ   ignored while 'Automatic Sharpness' is enabled; it shows the value being used"
             ),
         },
         #Sharpness Mask hidden but still working in the shadows.
@@ -219,10 +241,31 @@ COMMON_LAYOUT_DATA: Any = {
             "default": False,
             "parentToggle": "FaceRestorerEnable2Toggle",
             "requiredToggleValue": True,
+            "exec_function": control_actions.handle_restorer_auto_blend_toggle,
+            "exec_function_args": [2],
             "help": (
                 "Automatically blurs the donor face to match the rest of the target image resolution.\n"
                 "💡 This option is a per-swap use case.\n"
-                "   It blurs the image out to match the target image's resolution."
+                "   It blurs the image out to match the target image's resolution.\n"
+                "ℹ  The Blend slider is ignored while this is enabled; it shows the blend being used."
+            ),
+        },
+        "FaceRestorerAutoSharpAuto2EnableToggle": {
+            "level": 3,
+            "label": "Automatic Sharpness 💬",
+            "default": True,
+            "parentToggle": "FaceRestorerEnable2Toggle & FaceRestorerAutoEnable2Toggle",
+            "requiredToggleValue": True,
+            "exec_function": control_actions.handle_restorer_auto_sharp_toggle,
+            "exec_function_args": [2],
+            "help": (
+                "Sets 'Adjust Sharpness' automatically.\n"
+                "The sharpness the blend is matched to is the target face's, but with the \n"
+                "sharpness that camera noise adds taken out (the ISO noise simulation adds \n"
+                "it back), and softened toward the surrounding picture when that is blurrier \n"
+                "than the face.\n"
+                "💡 Untick it to adjust the sharpness manually.\n"
+                "ℹ  Very noisy targets make the noise correction less precise."
             ),
         },
         "FaceRestorerAutoSharpAdjust2Slider": {
@@ -239,7 +282,8 @@ COMMON_LAYOUT_DATA: Any = {
                 "💡 This option lets you manually adjust the blur/sharpness of the donor face.\n"
                 "   It doesn't do magic, it works with the current embedding/face resolution\n"
                 "   meaning you cannot make your donor face sharper than it originally was.\n"
-                "ℹ   the 'Sharpness Mask' option is not visible but its active"
+                "ℹ   the 'Sharpness Mask' option is not visible but its active\n"
+                "ℹ   ignored while 'Automatic Sharpness' is enabled; it shows the value being used"
             ),
         },
         #Sharpness Mask 2 is hidden but still working in the shadows.

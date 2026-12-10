@@ -809,6 +809,34 @@ class FrameWorker(threading.Thread):
                 print(f"[WARN] Automatic ISO Noise analysis failed: {e}")
             return None
 
+    def _publish_auto_restorer_blend(
+        self, face_id: Any, slot: int, percent: float
+    ) -> None:
+        """Mirror the blend chosen by Auto Blend Softening into the Blend slider."""
+        if face_id is None:
+            return
+        try:
+            self.main_window.restorer_auto_blend_signal.emit(
+                str(face_id), int(slot), int(round(percent))
+            )
+        except Exception:
+            pass  # display only; never affect processing
+
+    def _publish_auto_restorer_sharpness(
+        self, face_id: Any, slot: int, value: int
+    ) -> None:
+        """Mirror the automatic Adjust Sharpness value into its slider."""
+        if face_id is None:
+            return
+        try:
+            # The slider only spans -60..60; the processing itself uses the full value.
+            shown = max(-60, min(60, int(value)))
+            self.main_window.restorer_auto_sharp_signal.emit(
+                str(face_id), int(slot), shown
+            )
+        except Exception:
+            pass  # display only; never affect processing
+
     def _publish_auto_iso(
         self, face_id: Any, values: tuple[float, float, float]
     ) -> None:

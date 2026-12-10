@@ -12,6 +12,7 @@ import kornia.enhance as ke
 import kornia.color as kc
 import kornia.geometry.transform as kgm
 
+from app.processors.utils import auto_sharpness
 from app.processors.utils import faceutil
 from app.processors.utils import platform_support
 
@@ -819,11 +820,24 @@ class PipelineProcessor:
         debug: bool,
         debug_info: dict,
         slot_id: int,
+        face_id: Any = None,
+        img: torch.Tensor | None = None,
+        kps_5: np.ndarray | None = None,
     ) -> torch.Tensor:
         debug_key = f"Restore2_{slot_id}"
         if parameters["FaceRestorerAutoEnable2Toggle"]:
             alpha_restorer2 = float(parameters["FaceRestorerBlend2Slider"]) / 100.0
-            adjust_sharpness2 = float(parameters["FaceRestorerAutoSharpAdjust2Slider"])
+            if parameters.get("FaceRestorerAutoSharpAuto2EnableToggle", True):
+                adjust_sharpness2 = self._auto_sharpness_adjust(
+                    original_face_512, img, kps_5, tform_scale, face_id
+                )
+                self.worker._publish_auto_restorer_sharpness(
+                    face_id, 2, int(adjust_sharpness2)
+                )
+            else:
+                adjust_sharpness2 = float(
+                    parameters["FaceRestorerAutoSharpAdjust2Slider"]
+                )
             scale_factor2 = round(tform_scale, 2)
             automasktoggle2 = parameters["FaceRestorerAutoMask2EnableToggle"]
             automaskadjust2 = parameters[
@@ -844,6 +858,9 @@ class PipelineProcessor:
                 automasktoggle2,
                 automaskadjust2,
                 automaskblur2,
+            )
+            self.worker._publish_auto_restorer_blend(
+                face_id, 2, self._auto_blend_percent(alpha_auto2, blur_value2)
             )
 
             if blur_value2 > 0:
@@ -1952,7 +1969,15 @@ class PipelineProcessor:
                 "swap_original must be set when FaceRestorerEnableToggle is active"
             )
             alpha_restorer = float(parameters["FaceRestorerBlendSlider"]) / 100.0
-            adjust_sharpness = float(parameters["FaceRestorerAutoSharpAdjustSlider"])
+            if parameters.get("FaceRestorerAutoSharpAutoEnableToggle", True):
+                adjust_sharpness = self._auto_sharpness_adjust(
+                    original_face_512, img, kps_5, tform.scale, face_id
+                )
+                self.worker._publish_auto_restorer_sharpness(
+                    face_id, 1, int(adjust_sharpness)
+                )
+            else:
+                adjust_sharpness = float(parameters["FaceRestorerAutoSharpAdjustSlider"])
             scale_factor = round(tform.scale, 2)
             automasktoggle = parameters["FaceRestorerAutoMaskEnableToggle"]
             automaskadjust = parameters["FaceRestorerAutoSharpMaskAdjustDecimalSlider"]
@@ -1971,6 +1996,9 @@ class PipelineProcessor:
                 automasktoggle,
                 automaskadjust,
                 automaskblur,
+            )
+            self.worker._publish_auto_restorer_blend(
+                face_id, 1, self._auto_blend_percent(alpha_auto, blur_value)
             )
 
             if blur_value > 0:
@@ -2101,6 +2129,9 @@ class PipelineProcessor:
                 debug,
                 debug_info,
                 slot_id=2,
+                face_id=face_id,
+                img=img,
+                kps_5=kps_5,
             )
 
         if (
@@ -2607,6 +2638,9 @@ class PipelineProcessor:
                 debug,
                 debug_info,
                 slot_id=2,
+                face_id=face_id,
+                img=img,
+                kps_5=kps_5,
             )
 
         if parameters.get("MouthParserStretchAfterToggle", False):
@@ -3255,6 +3289,164 @@ class PipelineProcessor:
             self._gabor_kernels_cache.popitem(last=False)
         self._gabor_kernels_cache[cache_key] = result
         return result
+
+    # --- Automatic Sharpness (Auto Blend Softening) ------------------------------
+    # Auto Blend Softening matches the sharpness score of the restored face to the one of
+    # the original target face plus the "Adjust Sharpness" offset. In automatic mode that
+    # offset is chosen so the target is (a) free of the sharpness that camera noise adds
+    # and (b) biased toward the sharpness of the surrounding picture. The slow part
+    # (noise and surround measurements, CPU) is cached for a few frames per face.
+    _SHARP_AUTO_REFRESH_FRAMES = 8
+    _SHARP_AUTO_SMOOTHING = 0.5  # weight of the new value when blending with the last
+    _SHARP_AUTO_MAX_STATES = 64
+    _SHARP_AUTO_REGION_MIN = 256
+    _SHARP_AUTO_REGION_MAX = 900
+    # The algorithm may need far more than the slider's +-60 on noisy targets (noise can
+    # make up most of the raw score); only the displayed value is clamped to the slider.
+    _SHARP_AUTO_ADJUST_LIMIT = 3000.0
+
+    def _surround_blur_delta_px(
+        self, img: torch.Tensor | None, kps_5: np.ndarray | None
+    ) -> float:
+        """Extra blur (px, target image scale) of the picture around the face, or 0."""
+        if img is None or kps_5 is None or len(kps_5) < 5:
+            return 0.0
+        h, w = int(img.shape[-2]), int(img.shape[-1])
+        box = self.worker._bbox_from_kps5(kps_5)
+        cx, cy = (box[0] + box[2]) / 2.0, (box[1] + box[3]) / 2.0
+        face_side = max(float(box[2] - box[0]), float(box[3] - box[1]))
+        side = int(
+            np.clip(
+                face_side * 4.0, self._SHARP_AUTO_REGION_MIN, self._SHARP_AUTO_REGION_MAX
+            )
+        )
+        side = min(side, h, w)
+        if side < face_side * 1.8:
+            return 0.0  # no real surroundings in the picture
+        x0 = int(np.clip(cx - side / 2.0, 0, w - side))
+        y0 = int(np.clip(cy - side / 2.0, 0, h - side))
+        region = img[:, y0 : y0 + side, x0 : x0 + side]
+        if region.dtype != torch.uint8:
+            region = region.clamp(0, 255).to(torch.uint8)
+        rgb = region.permute(1, 2, 0).contiguous().cpu().numpy()
+        half = face_side / 2.0
+        face_box = (cx - x0 - half, cy - y0 - half, cx - x0 + half, cy - y0 + half)
+        return auto_sharpness.surround_blur_delta(rgb, face_box)
+
+    def _auto_sharpness_context(
+        self,
+        original_face_512: torch.Tensor,
+        img: torch.Tensor | None,
+        kps_5: np.ndarray | None,
+        tform_scale: float,
+        face_id: Any,
+    ) -> dict:
+        main = self.worker.main_window
+        state = getattr(main, "_sharp_auto_state", None)
+        lock = getattr(main, "_sharp_auto_lock", None)
+        media = getattr(getattr(main, "video_processor", None), "media_path", None)
+        key = (str(face_id), str(media))
+        frame = int(self.worker.frame_number or 0)
+        scale = float(tform_scale)
+
+        if state is not None and lock is not None:
+            with lock:
+                entry = state.get(key)
+            if (
+                entry is not None
+                and abs(frame - entry["frame"]) < self._SHARP_AUTO_REFRESH_FRAMES
+                and abs(scale - entry["scale"]) <= 0.25 * max(entry["scale"], 1e-6)
+            ):
+                return entry
+
+        try:
+            delta_px = self._surround_blur_delta_px(img, kps_5)
+            rgb512 = (
+                original_face_512.clamp(0, 255)
+                .to(torch.uint8)
+                .permute(1, 2, 0)
+                .contiguous()
+                .cpu()
+                .numpy()
+            )
+            noise_lap, noise_edge, ratio = auto_sharpness.measure_face_context(
+                rgb512, min(delta_px * scale, 6.0)
+            )
+        except Exception as e:  # never let an analysis failure break the swap
+            if not getattr(self, "_auto_sharp_warned", False):
+                self._auto_sharp_warned = True
+                print(f"[WARN] Automatic Sharpness analysis failed: {e}")
+            noise_lap, noise_edge, ratio = 0.0, 0.0, 1.0
+
+        entry = {
+            "frame": frame,
+            "scale": scale,
+            "noise_lap": noise_lap,
+            "noise_edge": noise_edge,
+            "ratio": ratio,
+            "adjust": None,
+        }
+        if state is not None and lock is not None:
+            with lock:
+                previous = state.get(key)
+                if previous is not None:
+                    entry["adjust"] = previous.get("adjust")
+                state[key] = entry
+                while len(state) > self._SHARP_AUTO_MAX_STATES:
+                    state.pop(next(iter(state)))
+        return entry
+
+    @torch.no_grad()
+    def _auto_sharpness_adjust(
+        self,
+        original_face_512: torch.Tensor,
+        img: torch.Tensor | None,
+        kps_5: np.ndarray | None,
+        tform_scale: float,
+        face_id: Any,
+    ) -> float:
+        """
+        "Adjust Sharpness" chosen automatically (slider units, -60..60; the value is
+        added to the target score as ``adjust / 10``): moves the sharpness target of
+        the original face to its noise-free value, scaled toward the sharpness of the
+        surrounding picture.
+        """
+        entry = self._auto_sharpness_context(
+            original_face_512, img, kps_5, tform_scale, face_id
+        )
+        scores = self.sharpness_score(original_face_512)
+        lap = float(scores["var_lap"].item())
+        edge = float(scores["ttengrad"].item())
+        face_score = 100.0 * auto_sharpness.combined_score(lap, edge)
+
+        lap_clean, edge_clean = auto_sharpness.compensate_sharpness(
+            lap, edge, entry["noise_lap"], entry["noise_edge"]
+        )
+        target = 100.0 * auto_sharpness.combined_score(lap_clean, edge_clean)
+        target *= entry["ratio"]
+
+        limit = self._SHARP_AUTO_ADJUST_LIMIT
+        adjust = float(np.clip((target - face_score) * 10.0, -limit, limit))
+
+        main = self.worker.main_window
+        lock = getattr(main, "_sharp_auto_lock", None)
+        if lock is not None:
+            with lock:
+                last = entry.get("adjust")
+                if last is not None:
+                    w = self._SHARP_AUTO_SMOOTHING
+                    adjust = w * adjust + (1.0 - w) * last
+                entry["adjust"] = adjust
+        return float(round(adjust))
+
+    @staticmethod
+    def _auto_blend_percent(alpha: Any, blur_value: float) -> float:
+        """Effective restorer blend (0-100) chosen by Auto Blend Softening, for display."""
+        if blur_value > 0:
+            return 0.0  # the restored face is replaced by a softened original
+        if isinstance(alpha, torch.Tensor):
+            return float(alpha.float().mean().item()) * 100.0
+        return float(alpha) * 100.0
 
     def face_restorer_auto(
         self,
