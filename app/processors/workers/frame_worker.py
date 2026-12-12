@@ -382,6 +382,8 @@ class FrameWorker(threading.Thread):
                         f"[ERROR] Error in {self.name} (frame {self.frame_number}): {e}"
                     )
                     traceback.print_exc()
+                    if self._is_gpu_out_of_memory(e):
+                        self._recover_from_gpu_oom()
 
                 finally:
                     if got_item and self.frame_queue is not None:
@@ -700,6 +702,55 @@ class FrameWorker(threading.Thread):
                 self._auto_kps_warned = True
                 print(f"[WARN] Automatic Keypoints Scale analysis failed: {e}")
             return None
+
+    # --- GPU out-of-memory recovery -----------------------------------------------
+    _OOM_MARKERS = (
+        "out of memory",
+        "failed to allocate",
+        "cuda failure 2",
+        "cudaerrormemoryallocation",
+        "cublas_status_alloc_failed",
+        "cudnn_status_alloc_failed",
+        "error allocating",
+        "bad_alloc",
+    )
+    _OOM_COOLDOWN_SECONDS = 10.0
+    _oom_lock = threading.Lock()
+    _last_oom_recovery = 0.0
+
+    @classmethod
+    def _is_gpu_out_of_memory(cls, exc: BaseException) -> bool:
+        out_of_memory_error = getattr(torch.cuda, "OutOfMemoryError", None)
+        if out_of_memory_error is not None and isinstance(exc, out_of_memory_error):
+            return True
+        text = str(exc).lower()
+        return any(marker in text for marker in cls._OOM_MARKERS)
+
+    def _recover_from_gpu_oom(self) -> None:
+        """
+        A frame ran out of GPU memory: hand cached memory back to the driver (PyTorch
+        cache and unused ONNX Runtime arenas) so the next frames can run, and tell the
+        user once in a while. Runs at most once per cooldown, however many worker
+        threads fail at the same time.
+        """
+        cls = type(self)
+        with cls._oom_lock:
+            now = time.monotonic()
+            if now - cls._last_oom_recovery < cls._OOM_COOLDOWN_SECONDS:
+                return
+            cls._last_oom_recovery = now
+        print(f"[WARN] {self.name}: GPU out of memory. Reclaiming VRAM...")
+        try:
+            gc.collect()
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+            self.function_worker.request_ort_arena_shrink()
+        except Exception as cleanup_error:
+            print(f"[WARN] VRAM reclamation after OOM failed: {cleanup_error}")
+        try:
+            self.main_window.vram_oom_signal.emit()
+        except Exception:
+            pass
 
     # --- Automatic ISO Noise ------------------------------------------------------
     # The noise of the target image is measured on a region around the face (see

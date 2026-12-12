@@ -528,6 +528,75 @@ class ModelsProcessor(QtCore.QObject):
             print(f"[ERROR] Failed TensorRT cache state check for {model_name}: {e}")
             return None
 
+    def _reconcile_trt_precision(
+        self,
+        model_name: str,
+        onnx_path: str,
+        fp16: bool,
+        trt_options: Dict[str, Any],
+    ) -> None:
+        """
+        Remembers which precision (FP16 / FP32) a model's TensorRT engine was built
+        with and drops the cached engine when the precision it must use now differs,
+        so a stale engine is never reused. Caches created before this check have no
+        record and are assumed to match.
+        """
+        if not any(
+            (p[0] if isinstance(p, tuple) else p) == "TensorrtExecutionProvider"
+            for p in self.providers
+        ):
+            return
+        cache_dir = trt_options.get("trt_engine_cache_path", "tensorrt-engines")
+        marker_path = os.path.join(cache_dir, f"{model_name}.precision")
+        wanted = "fp16" if fp16 else "fp32"
+        try:
+            os.makedirs(cache_dir, exist_ok=True)
+            recorded = None
+            if os.path.isfile(marker_path):
+                with open(marker_path, "r", encoding="utf-8") as f:
+                    recorded = f.read().strip()
+            if recorded is not None and recorded != wanted:
+                print(
+                    f"[INFO] TensorRT precision of {model_name} changed "
+                    f"({recorded} -> {wanted}). Rebuilding its engine cache."
+                )
+                self._clean_tensorrt_cache(
+                    onnx_path, {**trt_options, "trt_engine_cache_prefix": model_name}
+                )
+            if recorded != wanted:
+                with open(marker_path, "w", encoding="utf-8") as f:
+                    f.write(wanted)
+        except OSError as e:
+            print(f"[WARN] Could not check TensorRT precision for {model_name}: {e}")
+
+    @staticmethod
+    def _ensure_session_not_on_cpu(
+        model_name: str, session: Any, requested_providers: list
+    ) -> None:
+        """
+        ONNX Runtime silently falls back to the CPU provider when a GPU provider fails
+        to initialise, which then shows up as a mysterious slowdown. When a GPU
+        provider was requested but the session only runs on CPU, fail loudly here.
+        """
+        requested = [
+            p[0] if isinstance(p, tuple) else p for p in requested_providers
+        ]
+        gpu_requested = [p for p in requested if p != "CPUExecutionProvider"]
+        if not gpu_requested:
+            return
+        try:
+            active = list(session.get_providers())
+        except Exception:
+            return
+        if any(p in active for p in gpu_requested):
+            return
+        raise RuntimeError(
+            f"Model '{model_name}' fell back to the CPU: none of the requested "
+            f"providers {gpu_requested} could be initialised (active: {active}). "
+            "Check the GPU driver / CUDA / TensorRT installation, or pick another "
+            "execution provider in Settings."
+        )
+
     def _clean_tensorrt_cache(
         self, onnx_path: str, trt_options: Dict[str, Any]
     ) -> None:
@@ -716,6 +785,16 @@ class ModelsProcessor(QtCore.QObject):
 
                 model_trt_options = dict(self.trt_ep_options)
 
+                # A cached engine built for the other precision would be reused as is
+                # (the cache key does not include it): drop it so it is rebuilt.
+                self._reconcile_trt_precision(
+                    canonical_name,
+                    onnx_path,
+                    canonical_name in fp16_safe_models_list
+                    or canonical_name in recast_fp16_models,
+                    model_trt_options,
+                )
+
                 cache_state = self._check_tensorrt_cache_state(canonical_name, onnx_path)
 
                 if cache_state == "LEGACY":
@@ -872,6 +951,29 @@ class ModelsProcessor(QtCore.QObject):
 
                     session_options.log_severity_level = 3
 
+                    # CUDA-only sessions: allocate the model weights straight on the
+                    # device instead of inside the arena, which rounds them up and
+                    # leaves the extra VRAM unusable. (TensorRT sessions keep their
+                    # weights in the engine, so they are left as they are.)
+                    _first_gpu_provider = next(
+                        (
+                            name
+                            for name in (
+                                p[0] if isinstance(p, tuple) else p
+                                for p in model_providers
+                            )
+                            if name != "CPUExecutionProvider"
+                        ),
+                        None,
+                    )
+                    if _first_gpu_provider == "CUDAExecutionProvider":
+                        try:
+                            session_options.add_session_config_entry(
+                                "session.use_device_allocator_for_initializers", "1"
+                            )
+                        except Exception:
+                            pass  # option not supported by this ONNX Runtime build
+
                     session_cls = onnxruntime.InferenceSession
 
                     app = QtCore.QCoreApplication.instance()
@@ -909,6 +1011,10 @@ class ModelsProcessor(QtCore.QObject):
                             sess_options=session_options,
                             providers=model_providers,
                         )
+
+                    self._ensure_session_not_on_cpu(
+                        canonical_name, model_instance, model_providers
+                    )
 
                     if build_was_triggered:
                         if torch.cuda.is_available():
@@ -1370,9 +1476,20 @@ class ModelsProcessor(QtCore.QObject):
         """
         Returns GPU memory usage as ``(used_MB, total_MB)``.
 
-        Queries nvidia-smi for accuracy; falls back to ``torch.cuda`` device properties
-        if nvidia-smi is unavailable.  Returns ``(0, 0)`` when no GPU is detected.
+        Reads the driver's numbers in-process (``cudaMemGetInfo``: the same system-wide
+        free/total memory nvidia-smi reports, without starting a process on every
+        poll). Falls back to nvidia-smi, then to ``torch.cuda`` device properties.
+        Returns ``(0, 0)`` when no GPU is detected.
         """
+        if torch.cuda.is_available():
+            try:
+                free_bytes, total_bytes = torch.cuda.mem_get_info(self.gpu_id)
+                total_mb = int(total_bytes // (1024 * 1024))
+                free_mb = int(free_bytes // (1024 * 1024))
+                if total_mb > 0:
+                    return total_mb - free_mb, total_mb
+            except Exception:
+                pass  # fall through to nvidia-smi
         # MP-13: use a single nvidia-smi call for both total and free memory
         try:
             command = f"nvidia-smi --id={self.gpu_id} --query-gpu=memory.total,memory.free --format=csv,noheader,nounits"

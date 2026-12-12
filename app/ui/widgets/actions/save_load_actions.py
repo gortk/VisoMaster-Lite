@@ -985,6 +985,29 @@ def _workspace_load_begin(main_window, data, data_filename):
 
     _safe(main_window, "control settings", _apply_control, ("control",))
 
+    # Apply the saved execution provider BEFORE anything is loaded (input faces and
+    # target media load models): switch first, then continue the workspace load.
+    saved_provider = main_window.control.get("ProvidersPrioritySelection")
+    continued: list = []
+
+    def _go():
+        if continued:  # run the rest of the load exactly once
+            return
+        continued.append(True)
+        _workspace_load_continue(main_window, data, data_filename)
+
+    try:
+        control_actions.change_execution_provider(
+            main_window,
+            str(saved_provider) if saved_provider else None,
+            on_done=_go,
+        )
+    except Exception:
+        _record_failure(main_window, "execution provider", ())
+        _go()
+
+
+def _workspace_load_continue(main_window, data, data_filename):
     def _apply_current_params():
         # Must happen BEFORE the target media is clicked below: new target faces
         # copy their parameters from current_widget_parameters. Otherwise they are

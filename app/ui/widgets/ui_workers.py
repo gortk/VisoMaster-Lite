@@ -246,6 +246,32 @@ class TargetMediaLoaderWorker(qtc.QThread):
             self.main_window.targetVideosList, False
         )
 
+    # Longest a thumbnail waits for playback / recording to stop (seconds). Bounded so
+    # a thumbnail can never stay blocked forever.
+    _MAX_WAIT_FOR_PLAYBACK = 120.0
+
+    def _wait_while_playback_active(self) -> None:
+        """
+        Thumbnail decoding competes with playback and recording for CPU and disk, so it
+        waits while either is running. It does not wait during batch processing or a
+        workspace load (those need the thumbnails to go on), nor after ``stop()``.
+        """
+        mw = self.main_window
+        waited = 0.0
+        while self._running and waited < self._MAX_WAIT_FOR_PLAYBACK:
+            vp = getattr(mw, "video_processor", None)
+            playing = vp is not None and (
+                getattr(vp, "processing", False) or getattr(vp, "recording", False)
+            )
+            if (
+                not playing
+                or getattr(mw, "is_batch_processing", False)
+                or getattr(mw, "_workspace_load_in_progress", False)
+            ):
+                return
+            time.sleep(0.2)
+            waited += 0.2
+
     def _process_media_concurrently(
         self, paired_files_ids: List[Tuple[str, str]]
     ) -> None:
@@ -257,6 +283,7 @@ class TargetMediaLoaderWorker(qtc.QThread):
         def extract_task(
             media_file_path: str, media_id: str
         ) -> Tuple[str, QImage, str, str, Optional[object]]:
+            self._wait_while_playback_active()
             # Guarantee a return tuple even on failure to maintain 1:1 progress counts
             if not os.path.exists(media_file_path):
                 return (media_file_path, QImage(), "error", media_id, None)

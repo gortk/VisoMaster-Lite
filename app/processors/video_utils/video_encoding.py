@@ -1,7 +1,9 @@
 import os
 import math
 import json
+import queue
 import subprocess
+import threading
 from typing import Dict, Any, Optional, Mapping, Tuple, List
 import numpy
 
@@ -13,10 +15,19 @@ class FFmpegEncoder:
     to prevent thread blocking and simplify recording logic.
     """
 
+    # Frames waiting for the writer thread. Small on purpose: a frame is up to tens of
+    # MB at 4K/8K, and if ffmpeg is the bottleneck the producer should wait anyway.
+    _WRITE_QUEUE_FRAMES = 4
+
     def __init__(self) -> None:
         self.recording_sp: Optional[subprocess.Popen] = None
         self.frames_written: int = 0
         self._source_metrics_cache: Dict[str, Dict[str, Any]] = {}
+        # Ordered writes to ffmpeg's stdin happen on a thread of their own so the GUI
+        # thread (which hands the frames over) never sits in a blocking pipe write.
+        self._write_queue: Optional[queue.Queue] = None
+        self._writer_thread: Optional[threading.Thread] = None
+        self._write_failed: bool = False
 
     @staticmethod
     def _parse_ffprobe_fps(rate_text: Any) -> Optional[float]:
@@ -366,6 +377,7 @@ class FFmpegEncoder:
                 args, stdin=subprocess.PIPE, bufsize=-1
             )
             self.frames_written = 0
+            self._start_writer_thread()
             return True
         except FileNotFoundError:
             print(
@@ -376,26 +388,87 @@ class FFmpegEncoder:
             print(f"[ERROR] Failed to start FFmpeg subprocess: {e}")
             return False
 
-    def write_frame(self, frame: numpy.ndarray) -> bool:
-        """Writes a BGR numpy array to the FFmpeg stdin pipe."""
-        if (
-            self.recording_sp
-            and self.recording_sp.stdin
-            and not self.recording_sp.stdin.closed
-        ):
+    def _start_writer_thread(self) -> None:
+        self._write_failed = False
+        self._write_queue = queue.Queue(maxsize=self._WRITE_QUEUE_FRAMES)
+        self._writer_thread = threading.Thread(
+            target=self._writer_loop,
+            args=(self.recording_sp, self._write_queue),
+            name="FFmpegFrameWriter",
+            daemon=True,
+        )
+        self._writer_thread.start()
+
+    def _writer_loop(self, process: subprocess.Popen, frames: "queue.Queue") -> None:
+        """Writes the queued frames to ffmpeg in the order they were handed over."""
+        while True:
+            data = frames.get()
+            if data is None:
+                return
+            if self._write_failed:
+                continue  # keep draining so the producer never blocks on a dead pipe
             try:
-                self.recording_sp.stdin.write(frame.tobytes())
+                process.stdin.write(data)
+                self.frames_written += 1
+            except (OSError, ValueError) as e:  # ValueError: stdin already closed
+                self._write_failed = True
+                print(f"[WARN] Error writing frame to FFmpeg stdin: {e}")
+
+    def write_frame(self, frame: numpy.ndarray) -> bool:
+        """Hands a BGR numpy array to the writer thread (ordered, asynchronous).
+
+        Returns False when the frame could not be queued (encoder not running, or a
+        previous write to ffmpeg failed).
+        """
+        process = self.recording_sp
+        if not (process and process.stdin and not process.stdin.closed):
+            return False
+        frames = self._write_queue
+        writer = self._writer_thread
+        if frames is None or writer is None:
+            # Not started through start_process: plain synchronous write.
+            try:
+                process.stdin.write(frame.tobytes())
                 self.frames_written += 1
                 return True
             except OSError as e:
                 print(f"[WARN] Error writing frame to FFmpeg stdin: {e}")
                 return False
-        return False
+
+        if self._write_failed:
+            return False
+        data = frame.tobytes()  # the caller may reuse the array afterwards
+        while True:
+            try:
+                frames.put(data, timeout=0.25)
+                return True
+            except queue.Full:
+                # ffmpeg is slower than the pipeline: wait, unless the writer died.
+                if self._write_failed or not writer.is_alive():
+                    return False
+
+    def _stop_writer_thread(self, timeout: float) -> None:
+        """Lets the writer finish everything already queued, then stops it."""
+        frames, writer = self._write_queue, self._writer_thread
+        self._write_queue = None
+        self._writer_thread = None
+        if frames is None or writer is None:
+            return
+        try:
+            frames.put(None, timeout=timeout)
+        except queue.Full:
+            pass
+        writer.join(timeout=timeout)
+        if writer.is_alive():
+            print("[WARN] FFmpeg frame writer did not finish in time.")
 
     def close_process(self, timeout: int = 120) -> None:
         """Safely closes the stdin pipe and waits for the FFmpeg process to finalize."""
         if not self.recording_sp:
             return
+
+        # 0. Let the writer thread flush every queued frame into the pipe first.
+        self._stop_writer_thread(timeout=float(timeout))
 
         # 1. Graceful Shutdown Request (Send EOF via stdin)
         if self.recording_sp.stdin and not self.recording_sp.stdin.closed:

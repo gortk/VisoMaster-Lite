@@ -1876,8 +1876,9 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
                 "same noise as the rest of the picture.\n"
                 "The three manual sliders are ignored while this is enabled; they show \n"
                 "the values being used.\n"
-                "💡 If the noise cannot be measured, the last good value is kept (no noise at first).\n"
-                "   Costs a small CPU analysis every 8 frames."
+                "💡 Works best on faces with some flat areas (skin, wall, sky). If the noise \n"
+                "   cannot be measured, the last good value is kept (no noise at first).\n"
+                "   Costs a small CPU analysis every few frames."
             ),
         },
         "ColorNoiseDecimalSlider": {

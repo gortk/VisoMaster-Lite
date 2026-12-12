@@ -1,3 +1,7 @@
+### 1.0.27
+
+- Many under the hood fixes.
+
 ### 1.0.26
 
 - New Automatic Blend Softening for restorers. Like the "Automatic Keypoints Scale" but for "Auto Blend Softening".

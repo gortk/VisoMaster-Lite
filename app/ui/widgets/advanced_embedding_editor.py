@@ -64,6 +64,9 @@ class FileLoader(QObject):
     def __init__(self, file_paths):
         super().__init__()
         self.file_paths = file_paths
+        # Everything an entry carries besides its name and embedding_store (for example
+        # "kv_map" and "tags"), by entry name. Kept so saving does not lose it.
+        self.extra_data = {}
 
     def run(self):
         # MARKER: Use OrderedDict to guarantee preservation of file order.
@@ -78,6 +81,13 @@ class FileLoader(QObject):
                         for item in content:
                             if "name" in item and "embedding_store" in item:
                                 embedding_data[item["name"]] = item["embedding_store"]
+                                extras = {
+                                    k: v
+                                    for k, v in item.items()
+                                    if k not in ("name", "embedding_store")
+                                }
+                                if extras:
+                                    self.extra_data[item["name"]] = extras
                 else:
                     file_type = "txt"
                     with open(file_path, "r", encoding="utf-8") as file:
@@ -256,6 +266,7 @@ class EntryWidget(QFrame):
                     {
                         "name": item.name,
                         "embedding_store": main_window.embedding_data[item.name],
+                        **main_window.embedding_extra.get(item.name, {}),
                     }
                 )
 
@@ -436,6 +447,7 @@ class EmbeddingGUI(QWidget):
         self.setWindowTitle("Advanced Embedding Editor")
         # MARKER: Initialize with OrderedDict
         self.embedding_data = OrderedDict()
+        self.embedding_extra = {}  # name -> other keys of the entry (kv_map, tags, ...)
         self.original_embedding_data = OrderedDict()
         self.last_clicked_widget = None
         self.undo_stack = []
@@ -750,8 +762,10 @@ class EmbeddingGUI(QWidget):
         self.load_button.setText("Loading...")
 
     def on_loading_finished(self, new_data, file_type):
+        loaded_extra = getattr(self.worker, "extra_data", {}) or {}
         if self.current_load_mode == "replace":
             self.embedding_data = new_data
+            self.embedding_extra = copy.deepcopy(loaded_extra)
             # MARKER: The loaded file's order is now the new "Original" order.
             self.original_embedding_data = copy.deepcopy(new_data)
             self.undo_stack.clear()
@@ -763,6 +777,8 @@ class EmbeddingGUI(QWidget):
                 if name not in self.embedding_data:
                     self.embedding_data[name] = data
                     self.original_embedding_data[name] = copy.deepcopy(data)
+                    if name in loaded_extra:
+                        self.embedding_extra[name] = copy.deepcopy(loaded_extra[name])
 
         self.current_file_type = file_type
         # Block signals to prevent apply_sorting from firing accidentally
@@ -820,6 +836,8 @@ class EmbeddingGUI(QWidget):
                 else:
                     new_embedding_data[name] = data
             self.embedding_data = new_embedding_data
+            if old_name in self.embedding_extra:
+                self.embedding_extra[new_name] = self.embedding_extra.pop(old_name)
             self.populate_entries()
             self.sorting_combo.setCurrentText("Manual")
 
@@ -934,7 +952,11 @@ class EmbeddingGUI(QWidget):
         try:
             if file_path.endswith(".json"):
                 json_data = [
-                    {"name": name, "embedding_store": values}
+                    {
+                        "name": name,
+                        "embedding_store": values,
+                        **self.embedding_extra.get(name, {}),
+                    }
                     for name, values in data_to_save.items()
                 ]
                 with open(file_path, "w", encoding="utf-8") as file:
@@ -967,6 +989,7 @@ class EmbeddingGUI(QWidget):
             for widget in selected_widgets:
                 if widget.name in self.embedding_data:
                     del self.embedding_data[widget.name]
+                self.embedding_extra.pop(widget.name, None)
             self.populate_entries()
             self.last_clicked_widget = None
             self.sorting_combo.setCurrentText("Manual")
@@ -1035,6 +1058,15 @@ class EmbeddingGUI(QWidget):
                             i += 1
 
                     self.embedding_data[name] = item["embedding_store"]
+                    extras = {
+                        k: v
+                        for k, v in item.items()
+                        if k not in ("name", "embedding_store")
+                    }
+                    if extras:
+                        self.embedding_extra[name] = extras
+                    else:
+                        self.embedding_extra.pop(name, None)
                     added_count += 1
 
             if added_count > 0:
@@ -1165,14 +1197,17 @@ class EmbeddingGUI(QWidget):
                 widget.checkbox.setChecked(True)
         self.sorting_combo.setCurrentText("Manual")
 
+    def _snapshot(self):
+        return (copy.deepcopy(self.embedding_data), copy.deepcopy(self.embedding_extra))
+
     def _save_state_for_undo(self):
-        self.undo_stack.append(copy.deepcopy(self.embedding_data))
+        self.undo_stack.append(self._snapshot())
         self.redo_stack.clear()
         if len(self.undo_stack) > 50:
             self.undo_stack.pop(0)
 
-    def _restore_state(self, data_to_restore):
-        self.embedding_data = data_to_restore
+    def _restore_state(self, snapshot):
+        self.embedding_data, self.embedding_extra = snapshot
         self.populate_entries()
         self.update_button_visibility(True)
         self.sorting_combo.setCurrentText("Manual")
@@ -1180,14 +1215,14 @@ class EmbeddingGUI(QWidget):
     def undo(self):
         if not self.undo_stack:
             return
-        self.redo_stack.append(copy.deepcopy(self.embedding_data))
+        self.redo_stack.append(self._snapshot())
         last_state = self.undo_stack.pop()
         self._restore_state(last_state)
 
     def redo(self):
         if not self.redo_stack:
             return
-        self.undo_stack.append(copy.deepcopy(self.embedding_data))
+        self.undo_stack.append(self._snapshot())
         next_state = self.redo_stack.pop()
         self._restore_state(next_state)
 

@@ -652,6 +652,13 @@ class FrameEdits:
                             "FaceExpressionRetargetingEyesMultiplierBothDecimalSlider",
                             1.0,
                         )
+                        # Additive openness bias, independent of the multiplier.
+                        eye_bias = float(
+                            parameters.get(
+                                "FaceExpressionRetargetingEyesBiasBothDecimalSlider",
+                                0.0,
+                            )
+                        )
 
                         # 1. Get Independent Tensors for each eye to feed into the MLPs
                         ratio_left, ratio_right = faceutil.calc_independent_eye_ratios(
@@ -661,6 +668,12 @@ class FrameEdits:
                         )
 
                         # 2. Double MLP Inference
+                        if eye_bias != 0.0:
+                            ratio_left = (ratio_left * eye_mult + eye_bias).clamp_(min=0.0)
+                            ratio_right = (ratio_right * eye_mult + eye_bias).clamp_(
+                                min=0.0
+                            )
+                            eye_mult = 1.0
                         delta_left_sym = self.function_worker.lp_retarget_eye(
                             x_s, ratio_left * eye_mult, face_editor_type
                         )

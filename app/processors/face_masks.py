@@ -835,6 +835,15 @@ class FaceMasks:
             # We include lips to ensure XSeg doesn't cut into the lip boundaries.
             m = self._mask_from_labels_lut(labels_swap, [11, 12, 13])
             m = self._dilate_binary(m, 2, mode="conv")
+            # Feather the edge: a hard 0/1 mask leaves a visible seam where the XSeg
+            # mask is cut around the mouth.
+            m = (
+                v2.functional.gaussian_blur(
+                    m.unsqueeze(0).float(), kernel_size=[9, 9], sigma=[2.5, 2.5]
+                )
+                .squeeze(0)
+                .to(m.dtype if m.is_floating_point() else torch.float32)
+            )
             result["inner_mouth_protection"] = (
                 resize_to_target(m.unsqueeze(0)).clamp(0, 1).squeeze()
             )

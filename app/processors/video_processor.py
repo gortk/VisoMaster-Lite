@@ -2049,7 +2049,23 @@ class VideoProcessor(QObject):
             print(f"[WARN] Failed to probe video duration for {file_path}: {e}")
             return None
 
-    def _compute_play_end(self) -> Tuple[float, int, int, float | None]:
+    def _report_error_to_user(self, title: str, message: str, parent=None) -> None:
+        """Shows a processing error to the user.
+
+        Normally a dialog. During a batch run nobody may be watching, and a modal dialog
+        would stop the whole run until someone clicks it, so it becomes a toast (the
+        error is also already in the console log).
+        """
+        if getattr(self.main_window, "is_batch_processing", False):
+            self.main_window.batch_error_toast_signal.emit(title, message)
+        else:
+            self.main_window.display_messagebox_signal.emit(
+                title, message, parent if parent is not None else self.main_window
+            )
+
+    def _compute_play_end(
+        self, temp_file: str | None = None, end_frame: int | None = None
+    ) -> Tuple[float, int, int, float | None]:
         """Compute timing values used when finalizing a recording.
 
         Returns a tuple of:
@@ -2059,12 +2075,15 @@ class VideoProcessor(QObject):
         succeeded, otherwise ``None``.  ``play_end_time`` is always an absolute
         timestamp in the original media timeline (i.e. includes ``play_start_time``).
         """
-        end_frame = min(self.next_frame_to_display, self.max_frame_number + 1)
+        if end_frame is None:
+            end_frame = min(self.next_frame_to_display, self.max_frame_number + 1)
         frames_processed = end_frame - self.total_skipped_frames
 
+        if temp_file is None:
+            temp_file = self.temp_file
         duration = None
-        if self.temp_file and Path(self.temp_file).is_file():
-            duration = self._probe_video_duration(self.temp_file)
+        if temp_file and Path(temp_file).is_file():
+            duration = self._probe_video_duration(temp_file)
 
         if duration is not None:
             play_end = self.play_start_time + duration
@@ -2085,7 +2104,7 @@ class VideoProcessor(QObject):
         ):
             return True
 
-        self.main_window.display_messagebox_signal.emit(
+        self._report_error_to_user(
             "Recording Error",
             failure_message,
             self.main_window,
@@ -2258,24 +2277,23 @@ class VideoProcessor(QObject):
             self._purge_queues_and_buffers()
             self.join_and_clear_threads()
 
-            # 5. Close FFmpeg encoder (waits for ffmpeg to flush to disk)
-            if self.encoder.is_running():
+            # 5. The FFmpeg encoder is closed by the worker below: closing waits for
+            #    ffmpeg to flush to disk, which can take a long time for 4K/8K.
+            encoder_was_running = self.encoder.is_running()
+            if encoder_was_running:
                 self.recording = False
-                self.encoder.close_process()
-                self._log_hevc_thumbnail_hint_once()
 
-            # 6. Timing snapshot
-            self.play_end_time, end_frame_for_calc, _, duration_probed = (
-                self._compute_play_end()
-            )
+            # 6. Timing snapshot (the end time needs the finished file: worker too)
+            end_frame_for_calc = min(self.next_frame_to_display, self.max_frame_number + 1)
 
             _state = {
                 "temp_file": self.temp_file,
+                "close_encoder": encoder_was_running,
                 "media_path": self.media_path,
                 "play_start_time": self.play_start_time,
-                "play_end_time": self.play_end_time,
+                "play_end_time": None,  # filled in by the worker
                 "end_frame_for_calc": end_frame_for_calc,
-                "duration_probed": duration_probed,
+                "duration_probed": None,  # filled in by the worker
                 "total_skipped_frames": self.total_skipped_frames,
                 "manual_dropped_skip_count": self.manual_dropped_skip_count,
                 "read_error_skip_count": self.read_error_skip_count,
@@ -2333,6 +2351,22 @@ class VideoProcessor(QObject):
         final_file_path = ""
         success = False
         temp_audio_dir = None
+
+        # Close the encoder first (flushes ffmpeg to disk), then measure the finished file.
+        try:
+            if state.get("close_encoder"):
+                self.encoder.close_process()
+                self._log_hevc_thumbnail_hint_once()
+            play_end, _, _, duration_probed = self._compute_play_end(
+                temp_file=temp_file, end_frame=state["end_frame_for_calc"]
+            )
+            state["play_end_time"] = play_end
+            state["duration_probed"] = duration_probed
+            self.play_end_time = play_end
+        except Exception as e:
+            print(f"[ERROR] Closing the recording encoder failed: {e}")
+            if state.get("play_end_time") is None:
+                state["play_end_time"] = state["play_start_time"]
 
         if not temp_file or not os.path.exists(temp_file):
             return {"success": False, "final_path": "", "reason": "no_temp_file"}
@@ -2809,7 +2843,7 @@ class VideoProcessor(QObject):
             )
         except Exception as e:
             print(f"[ERROR] Failed to create temporary directory: {e}")
-            self.main_window.display_messagebox_signal.emit(
+            self._report_error_to_user(
                 "File System Error",
                 f"Failed to create temporary directory:\n{e}",
                 self.main_window,
@@ -3163,7 +3197,7 @@ class VideoProcessor(QObject):
                 print(f"[INFO] Created output directory: {output_dir}")
             except OSError as e:
                 print(f"[ERROR] Failed to create output directory {output_dir}: {e}")
-                self.main_window.display_messagebox_signal.emit(
+                self._report_error_to_user(
                     "File Error",
                     f"Could not create output directory:\n{output_dir}\n\n{e}",
                     self.main_window,
@@ -3182,7 +3216,7 @@ class VideoProcessor(QObject):
                 os.remove(final_file_path)
             except OSError as e:
                 print(f"[ERROR] Failed to remove existing file {final_file_path}: {e}")
-                self.main_window.display_messagebox_signal.emit(
+                self._report_error_to_user(
                     "File Error",
                     f"Could not delete existing file:\n{final_file_path}\n\n{e}",
                     self.main_window,
@@ -3252,7 +3286,7 @@ class VideoProcessor(QObject):
                 concatenation_successful = True
         except FileNotFoundError:
             print("[ERROR] FFmpeg not found. Ensure it's in your system PATH.")
-            self.main_window.display_messagebox_signal.emit(
+            self._report_error_to_user(
                 "Recording Error", "FFmpeg not found.", self.main_window
             )
         except Exception as e:

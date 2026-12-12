@@ -94,6 +94,10 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
     kps_auto_values_signal = QtCore.Signal(str, int, int, int)
     # Automatic ISO Noise: (face_id, amount, color noise %, grain size) from a worker thread
     iso_auto_values_signal = QtCore.Signal(str, float, float, float)
+    # A frame ran out of GPU memory and VRAM was reclaimed (from a worker thread)
+    vram_oom_signal = QtCore.Signal()
+    # Processing error during a batch run: shown as a toast, not a blocking dialog
+    batch_error_toast_signal = QtCore.Signal(str, str)
     # Auto Blend Softening: (face_id, restorer slot 1|2, blend %) from a worker thread
     restorer_auto_blend_signal = QtCore.Signal(str, int, int)
     # Auto Blend Softening, automatic sharpness: (face_id, restorer slot 1|2, Adjust Sharpness)
@@ -244,6 +248,21 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         )
         self.iso_auto_values_signal.connect(
             partial(control_actions.show_iso_auto_values, self)
+        )
+        self.batch_error_toast_signal.connect(
+            lambda title, message: common_widget_actions.create_and_show_toast_message(
+                self, title, message, "error"
+            )
+        )
+        self.vram_oom_signal.connect(
+            partial(
+                common_widget_actions.create_and_show_toast_message,
+                self,
+                "Out of GPU memory",
+                "VRAM was cleared and playback continues. If it keeps happening, "
+                "lower the thread count or disable heavy models.",
+                "warning",
+            )
         )
         self.restorer_auto_blend_signal.connect(
             partial(control_actions.show_restorer_auto_blend, self)

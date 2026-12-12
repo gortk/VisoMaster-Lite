@@ -919,6 +919,25 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredSelectionValue": "Advanced",
             "help": "Control value for Retargeting Eyes.",
         },
+        "FaceExpressionRetargetingEyesBiasBothDecimalSlider": {
+            "level": 5,
+            "label": "Retargeting Eyes Bias",
+            "min_value": "-0.20",
+            "max_value": "0.20",
+            "default": "0.00",
+            "decimals": 2,
+            "step": 0.01,
+            "parentToggle": "FaceExpressionRetargetingEyesBothEnableToggle & FaceExpressionEnableBothToggle & FaceExpressionEyesToggle",
+            "requiredToggleValue": True,
+            "parentSelection": "FaceExpressionModeSelection",
+            "requiredSelectionValue": "Advanced",
+            "help": (
+                "Adds a fixed amount to the eye openness fed to the retargeting, on top of \n"
+                "'Retargeting Eyes Control' (which scales it).\n"
+                "Positive values open the eyes more, negative values close them. \n"
+                "0 leaves the retargeting unchanged."
+            ),
+        },
         "FaceExpressionNormalizeEyesBothEnableToggle": {
             "level": 5,
             "label": "Eye Gaze Stabilization",

@@ -1890,8 +1890,12 @@ class PipelineProcessor:
                 parameters.get("XSegExcludeInnerMouthToggle", False)
                 and inner_mouth_protection_512 is not None
             ):
-                inner_mouth_protection_256 = t256_near(
-                    inner_mouth_protection_512.unsqueeze(0)
+                # Bilinear (not nearest) keeps the feathered edge smooth.
+                inner_mouth_protection_256 = v2.functional.resize(
+                    inner_mouth_protection_512.unsqueeze(0),
+                    [256, 256],
+                    interpolation=v2.InterpolationMode.BILINEAR,
+                    antialias=True,
                 ).squeeze(0)
 
             img_mask_256, mask_forcalc_256, mask_forcalc_dill_256, outpred_noFP_256 = (

@@ -76,7 +76,14 @@ def clear_gpu_memory(main_window: "MainWindow"):
     main_window.ui_task_runner.submit(_worker, on_done=_finish, on_err=_err)
 
 
-def change_execution_provider(main_window: "MainWindow", new_provider: str | None = None) -> None:
+def change_execution_provider(
+    main_window: "MainWindow",
+    new_provider: str | None = None,
+    on_done=None,
+) -> None:
+    """Switch the execution provider. ``on_done`` (optional) is called without
+    arguments once the switch finished, or immediately when nothing had to change."""
+
     supported = platform_support.available_execution_providers()
     fallback = platform_support.default_execution_provider()
 
@@ -95,6 +102,8 @@ def change_execution_provider(main_window: "MainWindow", new_provider: str | Non
     if _normalize(new_provider) == _normalize(
         main_window.models_processor.provider_name
     ):
+        if on_done is not None:
+            on_done()
         return
 
     if new_provider not in supported:
@@ -133,6 +142,8 @@ def change_execution_provider(main_window: "MainWindow", new_provider: str | Non
             except RuntimeError:
                 pass
         clear_gpu_memory(main_window)
+        if on_done is not None:
+            on_done()
 
     def _err(exc):
         print(f"[ERROR] change_execution_provider: {exc}")
@@ -142,6 +153,8 @@ def change_execution_provider(main_window: "MainWindow", new_provider: str | Non
                 provider_widget.setEnabled(True)
             except RuntimeError:
                 pass
+        if on_done is not None:
+            on_done()
 
     main_window.ui_task_runner.submit(_worker, on_done=_finish, on_err=_err)
 
