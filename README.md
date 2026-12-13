@@ -36,8 +36,12 @@ Head to the repo to send yours or see whats in it.
 ---
 [![Join me on Valour](https://img.shields.io/badge/Chat-on%20Valour-5865F2?logo=chatbot&logoColor=white)](https://valour.gg/i/31sllEe3#e2ee=31sllEe3.YMat9AeCDH_B7BKA2GdVig)
 
+https://play.google.com/store/apps/details?id=gg.valour.app
 
 > *Valour is an encrypted discord clone that lets you create an account only with an email, no phone numbers needed.*
+
+![PlayBadges card for gg.valour.app](https://playbadges.pavi2410.com/badge/full?id=gg.valour.app&theme=dark)
+
 
 ---
 
