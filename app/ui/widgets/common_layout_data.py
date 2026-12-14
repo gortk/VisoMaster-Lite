@@ -309,6 +309,66 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredToggleValue": True,
             "help": "Adjust Min/Max Blend value change from base auto Blend value",
         },
+        "EyeSymmetryEnableToggle": {
+            "level": 1,
+            "label": "Eye Symmetry Fix 💬",
+            "default": False,
+            "exec_function": control_actions.handle_eye_symmetry_toggle,
+            "exec_function_args": [],
+            "help": (
+                "Gives both eyes the same iris and pupil, looking the same way, for faces \n"
+                "where the swap/restorer drew two different eyes.\n\n"
+                "The iris of the better eye is rebuilt as a full disc (also the part hidden \n"
+                "by the eyelid) and painted on both eyes with the same size and gaze. \n"
+                "Eyelids, lashes and the white of the eye are not touched.\n\n"
+                "Runs after the restorers. Uses the small 478-point landmark model (a few MB) \n"
+                "and a few milliseconds of CPU; nothing else is loaded.\n"
+                "💡 Does nothing when the eyes are closed, turned away or the iris is not found."
+            ),
+        },
+        "EyeSymmetryStrengthSlider": {
+            "level": 2,
+            "label": "Strength",
+            "min_value": "0",
+            "max_value": "100",
+            "default": "100",
+            "step": 1,
+            "parentToggle": "EyeSymmetryEnableToggle",
+            "requiredToggleValue": True,
+            "help": "How much of the symmetric eyes is blended over the original eyes.",
+        },
+        "EyeSymmetryReferenceSelection": {
+            "level": 2,
+            "label": "Iris Source",
+            "options": ["Auto", "Image-left eye", "Image-right eye"],
+            "default": "Auto",
+            "parentToggle": "EyeSymmetryEnableToggle",
+            "requiredToggleValue": True,
+            "help": (
+                "Which eye's iris and pupil is copied to the other one.\n"
+                "Auto picks the eye whose iris is the most visible and round."
+            ),
+        },
+        "EyeSymmetryGazeSelection": {
+            "level": 2,
+            "label": "Gaze",
+            "options": ["Average of both eyes", "Keep each eye's own gaze"],
+            "default": "Average of both eyes",
+            "parentToggle": "EyeSymmetryEnableToggle",
+            "requiredToggleValue": True,
+            "help": (
+                "Average of both eyes: both irises look in the same direction (parallel gaze).\n"
+                "Keep each eye's own gaze: only the iris and pupil are made identical."
+            ),
+        },
+        "EyeSymmetryMatchBrightnessToggle": {
+            "level": 2,
+            "label": "Match Iris Brightness",
+            "default": True,
+            "parentToggle": "EyeSymmetryEnableToggle",
+            "requiredToggleValue": True,
+            "help": "Adapts the copied iris to the lighting of the eye it is drawn on.",
+        },
     },
     "Expression Restorer": {
         "FaceExpressionBeforeTypeSelection": {

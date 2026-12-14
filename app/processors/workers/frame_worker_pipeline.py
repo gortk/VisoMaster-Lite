@@ -13,6 +13,7 @@ import kornia.color as kc
 import kornia.geometry.transform as kgm
 
 from app.processors.utils import auto_sharpness
+from app.processors.utils import eye_symmetry
 from app.processors.utils import faceutil
 from app.processors.utils import platform_support
 
@@ -2647,6 +2648,8 @@ class PipelineProcessor:
                 kps_5=kps_5,
             )
 
+        swap = self._apply_eye_symmetry(swap, kps_5, tform, parameters)
+
         if parameters.get("MouthParserStretchAfterToggle", False):
             mouth_overlay_pkg = None
             if hasattr(self.worker.function_worker, "get_mouth_overlay"):
@@ -3294,13 +3297,88 @@ class PipelineProcessor:
         self._gabor_kernels_cache[cache_key] = result
         return result
 
+    def _apply_eye_symmetry(
+        self,
+        swap: torch.Tensor,
+        kps_5: np.ndarray,
+        tform: Any,
+        parameters: Any,
+    ) -> torch.Tensor:
+        """
+        Eye Symmetry Fix: the same iris and pupil on both eyes, looking the same way.
+
+        The swapped 512 px face goes through the small 478-point landmark network (eye
+        contours and iris), then the eye region is repainted on the CPU (a few ms) and
+        only the changed pixels are blended back. No extra VRAM beyond that network.
+        Left untouched whenever the eyes cannot be handled safely (closed, profile,
+        iris not found).
+        """
+        if not parameters.get("EyeSymmetryEnableToggle", False):
+            return swap
+        try:
+            matrix = cast(np.ndarray, tform.params)[0:2]
+            ones = np.ones((kps_5.shape[0], 1), dtype=np.float32)
+            dst_kps_5 = (np.hstack([kps_5, ones]) @ matrix.T).astype(np.float32)
+            landmarks = (
+                self.worker.function_worker.face_landmark_detectors.detect_iris_landmarks(
+                    swap.float(), dst_kps_5
+                )
+            )
+            if landmarks is None:
+                return swap
+
+            rgb = (
+                swap.detach()
+                .clamp(0, 255)
+                .to(torch.uint8)
+                .permute(1, 2, 0)
+                .contiguous()
+                .cpu()
+                .numpy()
+            )
+            result = eye_symmetry.symmetrize_eyes(
+                rgb,
+                landmarks,
+                reference=str(parameters.get("EyeSymmetryReferenceSelection", "Auto")),
+                gaze_mode=str(
+                    parameters.get(
+                        "EyeSymmetryGazeSelection", "Average of both eyes"
+                    )
+                ),
+                match_brightness=bool(
+                    parameters.get("EyeSymmetryMatchBrightnessToggle", True)
+                ),
+            )
+            if result is None:
+                return swap
+
+            x0, y0, x1, y1, edited, alpha = result
+            strength = float(parameters.get("EyeSymmetryStrengthSlider", 100)) / 100.0
+            device = swap.device
+            work_dtype = swap.dtype if swap.is_floating_point() else torch.float32
+            edited_t = (
+                torch.from_numpy(edited).to(device).permute(2, 0, 1).to(work_dtype)
+            )
+            alpha_t = torch.from_numpy(alpha).to(device).unsqueeze(0) * strength
+            out = swap.clone()
+            region = swap[:, y0:y1, x0:x1].to(work_dtype)
+            out[:, y0:y1, x0:x1] = (
+                region * (1.0 - alpha_t) + edited_t * alpha_t
+            ).to(swap.dtype)
+            return out
+        except Exception as e:  # never let this optional fix break the swap
+            if not getattr(self, "_eye_symmetry_warned", False):
+                self._eye_symmetry_warned = True
+                print(f"[WARN] Eye Symmetry Fix failed: {e}")
+            return swap
+
     # --- Automatic Sharpness (Auto Blend Softening) ------------------------------
     # Auto Blend Softening matches the sharpness score of the restored face to the one of
     # the original target face plus the "Adjust Sharpness" offset. In automatic mode that
     # offset is chosen so the target is (a) free of the sharpness that camera noise adds
     # and (b) biased toward the sharpness of the surrounding picture. The slow part
     # (noise and surround measurements, CPU) is cached for a few frames per face.
-    _SHARP_AUTO_REFRESH_FRAMES = 8
+    _SHARP_AUTO_REFRESH_FRAMES = 12
     _SHARP_AUTO_SMOOTHING = 0.5  # weight of the new value when blending with the last
     _SHARP_AUTO_MAX_STATES = 64
     _SHARP_AUTO_REGION_MIN = 256
@@ -3373,20 +3451,20 @@ class PipelineProcessor:
                 .cpu()
                 .numpy()
             )
-            noise_lap, noise_edge, ratio = auto_sharpness.measure_face_context(
+            lap_ratio, edge_ratio, ratio = auto_sharpness.measure_face_context(
                 rgb512, min(delta_px * scale, 6.0)
             )
         except Exception as e:  # never let an analysis failure break the swap
             if not getattr(self, "_auto_sharp_warned", False):
                 self._auto_sharp_warned = True
                 print(f"[WARN] Automatic Sharpness analysis failed: {e}")
-            noise_lap, noise_edge, ratio = 0.0, 0.0, 1.0
+            lap_ratio, edge_ratio, ratio = 1.0, 1.0, 1.0
 
         entry = {
             "frame": frame,
             "scale": scale,
-            "noise_lap": noise_lap,
-            "noise_edge": noise_edge,
+            "lap_ratio": lap_ratio,
+            "edge_ratio": edge_ratio,
             "ratio": ratio,
             "adjust": None,
         }
@@ -3423,10 +3501,10 @@ class PipelineProcessor:
         edge = float(scores["ttengrad"].item())
         face_score = 100.0 * auto_sharpness.combined_score(lap, edge)
 
-        lap_clean, edge_clean = auto_sharpness.compensate_sharpness(
-            lap, edge, entry["noise_lap"], entry["noise_edge"]
+        # Share of each component that is real detail (measured every few frames).
+        target = 100.0 * auto_sharpness.combined_score(
+            lap * entry["lap_ratio"], edge * entry["edge_ratio"]
         )
-        target = 100.0 * auto_sharpness.combined_score(lap_clean, edge_clean)
         target *= entry["ratio"]
 
         limit = self._SHARP_AUTO_ADJUST_LIMIT

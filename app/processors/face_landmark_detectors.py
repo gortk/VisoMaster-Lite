@@ -545,6 +545,38 @@ class FaceLandmarkDetectors:
             return landmark_5, landmark, landmark_score
         return [], [], []
 
+    def detect_iris_landmarks(
+        self, img: torch.Tensor, kps_5: np.ndarray
+    ) -> np.ndarray | None:
+        """
+        478-point face mesh (eyelid contours and iris) of an already aligned face crop.
+
+        Used by the Eye Symmetry Fix on the swapped 512 px face. Only the landmark
+        network runs (no blendshape scoring), so it is a single small inference.
+        Returns the points in ``img`` coordinates (478, 2), or None on failure.
+        """
+        aimg, _, IM = self._prepare_crop(
+            img,
+            np.zeros(4, dtype=np.float32),
+            kps_5,
+            True,
+            target_size=256,
+            warp_mode="arcfacemap",
+            scale=1.5,
+        )
+        if aimg is None:
+            return None
+        aimg = torch.div(aimg.to(dtype=torch.float32), 255.0).unsqueeze(0).contiguous()
+        net_outs = self._run_onnx_binding(
+            "FaceLandmark478", {"input_12": aimg}, ["Identity"]
+        )
+        if not net_outs or len(net_outs) < 1:
+            return None
+        with self._cache_lock:
+            self.active_landmark_models.add("FaceLandmark478")
+        landmarks = np.asarray(net_outs[0]).reshape((478, 3))
+        return faceutil.trans_points3d(landmarks, IM)[:, :2].reshape(-1, 2)
+
     def _prepare_upright_square_crop(
         self,
         img: torch.Tensor,

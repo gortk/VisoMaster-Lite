@@ -1,3 +1,13 @@
+### 1.0.28
+
+- NEW: Introducing the "Eye symmetry fix" in restorers tab. A lot of diffusion-made content may get asymmetric eyes
+  some get a blurrier eye or a different shape of the iris. This "fix" will copy the best eye iris and pupil
+  and paste it on the bad eye, while *trying* to keep a coherent gaze. Again, like most "fixes", its not magic so don't 
+  expect perfect results; but still can save some images.
+- Fine tunning of the "automatic sharpness". It should now avoid excessive blurring on certain scenarios.
+- Fixed a bug since Viso-fusion that makes the right pane bigger and locks it preventing resizing when loading a 
+  long name file (100+ characters).
+
 ### 1.0.27
 
 - Many under the hood fixes.

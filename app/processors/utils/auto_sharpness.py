@@ -6,8 +6,13 @@ things make that raw target a poor choice, and this module measures both:
 
 * **Noise.** Camera noise inflates the sharpness score (Laplacian variance and edge
   density), so the swap would be matched to grain it then gets again from the ISO
-  noise simulation. ``noise_sharpness_components`` + ``compensate_sharpness`` remove
-  the share of the score that the measured noise is responsible for.
+  noise simulation. The measured noise is taken out of both parts of the score:
+  the Laplacian variance by subtracting the noise variance (independent signals add
+  up), and the edge density by measuring it on a smoothed copy of the face, where
+  the noise is negligible and can be removed exactly, then converting back to full
+  resolution with a calibrated ratio (``clean_edge_fraction``). Doing the edge part
+  at full resolution is not possible on noisy faces: the noise alone already crosses
+  the gradient threshold on most pixels, which hides the real edges.
 * **Surroundings.** The face can be sharper or softer than the rest of the picture
   (focus, motion, upscaling). ``surround_blur_delta`` compares the edge blur of the
   face with the edge blur around it and returns how much softer the surroundings are.
@@ -66,20 +71,37 @@ def _gaussian_noise_blur(noise: np.ndarray, sigma: float) -> np.ndarray:
     return out * gain
 
 
-def noise_sharpness_components(
+def noise_laplacian_variance(
     amount: float,
     chroma_percent: float,
     grain_size: float,
     mean_luma: float,
-    size: int = 192,
-) -> tuple[float, float]:
-    """Sharpness-score contribution of ISO noise alone.
-
-    Returns ``(laplacian_variance, edge_fraction)`` of the grayscale noise, in the
-    same units as ``sharpness_score`` (image scaled to 0..1, grayscale = channel mean).
-    """
+) -> float:
+    """Laplacian variance (``sharpness_score`` units) that ISO noise alone produces."""
     if amount <= 0.0:
-        return 0.0, 0.0
+        return 0.0
+    gray = _noise_gray_field(amount, chroma_percent, grain_size, mean_luma, size=192)
+    lap = cv2.filter2D(gray, -1, _KERNEL_LAP, borderType=cv2.BORDER_REFLECT)
+    return float(lap[2:-2, 2:-2].var())
+
+
+# Edge fraction measured on a copy smoothed with a gaussian of this sigma (pixels), and
+# how much larger it is than at full resolution: mean of P(sigma) / P(0) over 40
+# synthetic faces (standard deviation 15-20 %). The finest scale at which the noise
+# alone crosses the threshold on few pixels is used, so the noise correction is exact.
+_EDGE_SCALES = (0.0, 1.0, 1.5, 2.0, 3.0, 4.0)
+_EDGE_SCALE_RATIO = {0.0: 1.0, 1.0: 1.149, 1.5: 1.297, 2.0: 1.444, 3.0: 1.714, 4.0: 1.936}
+_RELIABLE_NOISE_EDGE = 0.08  # noise edge fraction below which a scale is trusted
+
+
+def _noise_gray_field(
+    amount: float,
+    chroma_percent: float,
+    grain_size: float,
+    mean_luma: float,
+    size: int = 256,
+) -> np.ndarray:
+    """Grayscale (0..1) ISO noise of the given parameters, as ``sharpness_score`` sees it."""
     rng = np.random.default_rng(1234)
     f = float(np.clip(chroma_percent, 0.0, 100.0)) / 100.0
     n = rng.standard_normal((3, size, size)).astype(np.float32)
@@ -92,32 +114,44 @@ def noise_sharpness_components(
     ) / math.sqrt(1.0 + _CHROMA_VAR_COEF * f * f)
     level = (_SIGNAL_SLOPE_BASE - _SIGNAL_SLOPE * mean_luma) / _SIGNAL_NORM
     sigma = _LUMA_SIGMA_PER_AMOUNT * amount * level
-    gray = (noise * sigma).mean(axis=0) / 255.0
-
-    lap = cv2.filter2D(gray, -1, _KERNEL_LAP, borderType=cv2.BORDER_REFLECT)
-    gx = cv2.filter2D(gray, -1, _KERNEL_SOBEL_X, borderType=cv2.BORDER_REFLECT)
-    gy = cv2.filter2D(gray, -1, _KERNEL_SOBEL_Y, borderType=cv2.BORDER_REFLECT)
-    inner = (slice(2, -2), slice(2, -2))
-    lap_var = float(lap[inner].var())
-    edge_fraction = float((np.hypot(gx, gy)[inner] > _TENENGRAD_THRESHOLD).mean())
-    return lap_var, edge_fraction
+    return (noise * sigma).mean(axis=0) / 255.0
 
 
-def compensate_sharpness(
-    lap_var: float, edge_fraction: float, noise_lap_var: float, noise_edge_fraction: float
-) -> tuple[float, float]:
-    """Remove the noise share from a sharpness score's two components.
+def _edge_fraction(gray: np.ndarray, border: int) -> float:
+    gx = cv2.filter2D(gray, -1, _KERNEL_SOBEL_X, borderType=border)
+    gy = cv2.filter2D(gray, -1, _KERNEL_SOBEL_Y, borderType=border)
+    return float((np.hypot(gx, gy) > _TENENGRAD_THRESHOLD).mean())
 
-    The Laplacian variance of independent signals adds up, so the noise variance is
-    subtracted. The edge fraction is the share of pixels over a gradient threshold;
-    with independent signal and noise, ``1 - (1 - P) = (1 - p_signal)(1 - p_noise)``.
+
+def _smooth(gray: np.ndarray, sigma: float) -> np.ndarray:
+    return gray if sigma <= 0.0 else cv2.GaussianBlur(gray, (0, 0), sigma)
+
+
+def clean_edge_fraction(gray: np.ndarray, noise_field: np.ndarray) -> float:
+    """Edge fraction (``sharpness_score``'s Tenengrad part) of the image without noise.
+
+    ``gray`` is the 0..1 grayscale image, ``noise_field`` a synthetic grayscale noise
+    field with the measured noise parameters. The noise share is removed with
+    ``1 - (1 - P) = (1 - p_signal)(1 - p_noise)`` at the finest smoothing scale where
+    the noise barely crosses the threshold, then converted to full resolution.
     """
-    lap_clean = max(lap_var - noise_lap_var, 0.2 * lap_var)
-    if noise_edge_fraction >= 0.98:
-        edge_clean = 0.0
-    else:
-        edge_clean = 1.0 - (1.0 - edge_fraction) / (1.0 - noise_edge_fraction)
-    return lap_clean, float(np.clip(edge_clean, 0.0, edge_fraction))
+    observed_full = _edge_fraction(gray, cv2.BORDER_CONSTANT)
+    scale = _EDGE_SCALES[-1]
+    noise_p = 0.0
+    for candidate in _EDGE_SCALES:
+        noise_p = _edge_fraction(_smooth(noise_field, candidate), cv2.BORDER_REFLECT)
+        scale = candidate
+        if noise_p <= _RELIABLE_NOISE_EDGE:
+            break
+    observed = (
+        observed_full
+        if scale == 0.0
+        else _edge_fraction(_smooth(gray, scale), cv2.BORDER_CONSTANT)
+    )
+    if noise_p >= 0.97:
+        return 0.0
+    signal = 1.0 - (1.0 - observed) / (1.0 - noise_p)
+    return float(np.clip(signal / _EDGE_SCALE_RATIO[scale], 0.0, observed_full))
 
 
 def combined_score(lap_var: float, edge_fraction: float, comb_weight: float = 0.5) -> float:
@@ -230,21 +264,27 @@ def score_components_np(rgb: np.ndarray) -> tuple[float, float]:
     return float(lap.var()), float((np.hypot(gx, gy) > _TENENGRAD_THRESHOLD).mean())
 
 
-def _noise_free_score(rgb: np.ndarray) -> float | None:
-    """Sharpness score (x100) of an image with the measured ISO noise taken out."""
+def clean_score_components(rgb: np.ndarray) -> tuple[float, float, float, float]:
+    """``(lap, edge, lap_clean, edge_clean)`` of an RGB image (0..255).
+
+    ``lap`` / ``edge`` are the Laplacian variance and edge fraction exactly as
+    ``sharpness_score`` computes them; the ``*_clean`` values have the measured ISO
+    noise taken out. Without a measurable noise level they equal the raw values.
+    """
     # Imported here: iso_noise_estimator is only needed on the measurement path.
     from app.processors.utils.iso_noise_estimator import estimate_iso_noise
 
     lap, edge = score_components_np(rgb)
     noise = estimate_iso_noise(rgb)
-    if noise is None:
-        return None
+    if noise is None or noise[0] <= 0.0:
+        return lap, edge, lap, edge
     mean_luma = float(np.asarray(rgb, dtype=np.float32).mean() / 255.0)
-    noise_lap, noise_edge = noise_sharpness_components(
-        noise[0], noise[1], noise[2], mean_luma
-    )
-    lap_clean, edge_clean = compensate_sharpness(lap, edge, noise_lap, noise_edge)
-    return 100.0 * combined_score(lap_clean, edge_clean)
+    noise_lap = noise_laplacian_variance(noise[0], noise[1], noise[2], mean_luma)
+    lap_clean = max(lap - noise_lap, 0.2 * lap)
+    gray = (np.asarray(rgb, dtype=np.float32) / 255.0).mean(axis=2)
+    field = _noise_gray_field(noise[0], noise[1], noise[2], mean_luma)
+    edge_clean = clean_edge_fraction(gray, field)
+    return lap, edge, lap_clean, min(edge_clean, edge)
 
 
 def measure_face_context(
@@ -252,32 +292,27 @@ def measure_face_context(
 ) -> tuple[float, float, float]:
     """Measurements that only change slowly, for one 512 px target face crop.
 
-    Returns ``(noise_lap_var, noise_edge_fraction, blur_ratio)``:
+    Returns ``(lap_ratio, edge_ratio, blur_ratio)``:
 
-    * the sharpness-score share of the face's ISO noise (see
-      ``noise_sharpness_components``), 0 when the noise cannot be measured;
+    * ``lap_ratio`` / ``edge_ratio``: the share (0..1) of the face's Laplacian variance
+      and edge fraction that is real image detail rather than ISO noise. Multiplying a
+      later frame's raw score components by them gives its noise-free sharpness.
     * ``blur_ratio``: how much the noise-free sharpness score drops (0.3..1) when the
-      face is blurred by ``blur_sigma`` pixels, i.e. how much softer the target
-      should be to follow the softer surroundings (1.0 = no change).
+      face is blurred by ``blur_sigma`` pixels, i.e. how much softer the target should
+      be to follow the softer surroundings (1.0 = no change).
     """
-    from app.processors.utils.iso_noise_estimator import estimate_iso_noise
+    lap, edge, lap_clean, edge_clean = clean_score_components(face_rgb)
+    lap_ratio = float(np.clip(lap_clean / lap, 0.0, 1.0)) if lap > 1e-12 else 1.0
+    edge_ratio = float(np.clip(edge_clean / edge, 0.0, 1.0)) if edge > 1e-9 else 1.0
 
-    noise = estimate_iso_noise(face_rgb)
-    if noise is None:
-        noise_lap, noise_edge = 0.0, 0.0
-    else:
-        mean_luma = float(np.asarray(face_rgb, dtype=np.float32).mean() / 255.0)
-        noise_lap, noise_edge = noise_sharpness_components(
-            noise[0], noise[1], noise[2], mean_luma
-        )
-
-    ratio = 1.0
+    blur_ratio = 1.0
     if blur_sigma > 0.25:
-        base = _noise_free_score(face_rgb)
+        base = 100.0 * combined_score(lap_clean, edge_clean)
         blurred = cv2.GaussianBlur(
             np.ascontiguousarray(face_rgb, dtype=np.float32), (0, 0), float(blur_sigma)
         )
-        soft = _noise_free_score(np.clip(blurred, 0, 255))
-        if base is not None and soft is not None and base > 1e-6:
-            ratio = float(np.clip(soft / base, 0.3, 1.0))
-    return noise_lap, noise_edge, ratio
+        _, _, soft_lap, soft_edge = clean_score_components(np.clip(blurred, 0, 255))
+        soft = 100.0 * combined_score(soft_lap, soft_edge)
+        if base > 1e-6:
+            blur_ratio = float(np.clip(soft / base, 0.3, 1.0))
+    return lap_ratio, edge_ratio, blur_ratio

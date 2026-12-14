@@ -133,6 +133,15 @@ class TopTabBarController(QtCore.QObject):
         self._src = tab_widget.tabBar()
         self._busy = False
 
+        self._tabs.setMinimumWidth(0)
+        self._tabs.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Ignored,
+            QtWidgets.QSizePolicy.Policy.Expanding,
+        )
+
+        if follow_widget is not None:
+            follow_widget.setMinimumWidth(0)
+
         self.bar = ScrollableTabBar()
         self.bar.setObjectName("topTabBar")
         self.bar.setFont(tab_widget.font())

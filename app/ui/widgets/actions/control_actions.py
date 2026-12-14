@@ -1319,6 +1319,26 @@ def sync_restorer_auto_blend_state(main_window: "MainWindow") -> None:
             print(f"[WARN] Could not sync Auto Blend Softening state: {e}")
 
 
+def handle_eye_symmetry_toggle(main_window: "MainWindow", new_value: bool) -> None:
+    """Eye Symmetry Fix switched off: unload the 478 landmark network if nothing else uses it."""
+    if new_value:
+        return
+    still_selected = bool(
+        main_window.control.get("LandmarkDetectToggle", False)
+        and str(main_window.control.get("LandmarkDetectModelSelection", "203")) == "478"
+    )
+    if still_selected:
+        return
+    try:
+        main_window.models_processor.unload_model("FaceLandmark478")
+        detectors = main_window.function_worker.face_landmark_detectors
+        with detectors._cache_lock:
+            detectors.active_landmark_models.discard("FaceLandmark478")
+        common_widget_actions.update_gpu_memory_progressbar(main_window)
+    except Exception as e:
+        print(f"[WARN] Could not unload the eye landmark model: {e}")
+
+
 def handle_iso_auto_toggle(main_window: "MainWindow", new_value: bool) -> None:
     """Grey out the manual ISO noise sliders while the automatic mode drives them."""
     _set_auto_sliders_state(main_window, _ISO_AUTO_SLIDERS, new_value, True)
