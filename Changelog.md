@@ -1,6 +1,6 @@
 ### 1.0.29
 
-- Replaced wrong colors in the UI to get a better uniform purple accent (some things where still using the old dark teal)
+- Replaced wrong colors in the UI to get a better uniform purple accent (some things were still using the old dark teal)
 
 ### 1.0.28
 
