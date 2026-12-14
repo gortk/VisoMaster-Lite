@@ -22,7 +22,7 @@ class ToggleSwitch(QtWidgets.QPushButton):
         self,
         checked: bool = False,
         bg_color: str = "#2b2b2b",
-        active_color: str = "#4090a3",
+        active_color: str = "#5b4bd6",
         circle_color: str = "#f0f0f0",
         parent: QtWidgets.QWidget | None = None,
     ):

@@ -1,3 +1,7 @@
+### 1.0.29
+
+- Replaced wrong colors in the UI to get a better uniform purple accent (some things where still using the old dark teal)
+
 ### 1.0.28
 
 - NEW: Introducing the "Eye symmetry fix" in restorers tab. A lot of diffusion-made content may get asymmetric eyes

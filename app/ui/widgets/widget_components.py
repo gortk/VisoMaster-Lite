@@ -1838,8 +1838,8 @@ class EmbeddingCardButton(CardButton):
 
         # If valid tensors are loaded, change the text color to the accent and update tooltip
         if has_legacy_map or has_new_map_list:
-            # Using the UI's native accent color (#4090a3) for consistency
-            self.setStyleSheet("color: #4090a3;")
+            # Using the UI's native accent color (#5b4bd6) for consistency
+            self.setStyleSheet("color: #5b4bd6;")
         else:
             # Reset to default UI style
             self.setStyleSheet("")

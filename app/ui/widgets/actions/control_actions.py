@@ -167,7 +167,7 @@ def change_threads_number(main_window: "MainWindow", new_threads_number: int) ->
 
 def change_theme(main_window: "MainWindow", new_theme):
     def get_style_data(filename, theme="dark", custom_colors=None):
-        custom_colors = custom_colors or {"primary": "#4090a3"}
+        custom_colors = custom_colors or {"primary": "#5b4bd6"}
         styles_dir = Path(__file__).resolve().parent.parent.parent / "styles"
         with open(styles_dir / filename, "r") as f:  # pylint: disable=unspecified-encoding
             _style = f.read()
