@@ -45,6 +45,15 @@ class _BYTETRACK_ARGS:
         self.mot20 = False
 
 
+# BT-08: number of consecutive missed-detection frames for which a lost (but
+# previously confirmed) track keeps being emitted as a "coasting" face, using the
+# Kalman-predicted box and the last known keypoints moved along with it. A face
+# that is missed by the detector for one to a few frames no longer disappears
+# (which showed up as swap flicker). Kept short so that a face that really leaves
+# the frame is dropped almost immediately. Set to 0 to disable.
+_BYTETRACK_COAST_FRAMES = 3
+
+
 class FaceDetectors:
     """
     Manages and executes various face detection models.
@@ -523,11 +532,47 @@ class FaceDetectors:
                     )
 
                 matched_count = len(online_targets)
-                if active_before > 0 and matched_count / active_before < 0.3:
+                # BT-08: only treat a low match ratio as a scene change when
+                # detections were actually present but could not be associated.
+                # A frame with NO detections at all is a miss/occlusion: the lost
+                # tracks must survive so they can be re-associated (or coasted)
+                # instead of throwing away the whole tracker on every missed frame.
+                if (
+                    active_before > 0
+                    and len(det) > 0
+                    and matched_count / active_before < 0.3
+                ):
                     self.tracker = None
                     with self._track_history_lock:
                         self.track_history.clear()
                     online_targets = []
+
+                # Snapshot recently lost tracks (Kalman-predicted for this frame)
+                # while still holding the tracker lock.
+                coast_candidates: list = []
+                if self.tracker is not None and _BYTETRACK_COAST_FRAMES > 0:
+                    _coast_limit = min(
+                        _BYTETRACK_COAST_FRAMES, int(self.tracker.max_time_lost)
+                    )
+                    for _lt in self.tracker.lost_stracks:
+                        _gap = self.tracker.frame_id - _lt.frame_id
+                        if 1 <= _gap <= _coast_limit:
+                            _tl = _lt.tlwh
+                            if _tl[2] > 1 and _tl[3] > 1:
+                                coast_candidates.append(
+                                    (
+                                        _lt.track_id,
+                                        _gap,
+                                        np.array(
+                                            [
+                                                _tl[0],
+                                                _tl[1],
+                                                _tl[0] + _tl[2],
+                                                _tl[1] + _tl[3],
+                                            ]
+                                        ),
+                                    )
+                                )
 
             tracked_det = []
             tracked_kpss_5 = []
@@ -570,6 +615,7 @@ class FaceDetectors:
                             "cum_score": cum_score,
                             "last_seen": current_frame_num,
                             "kps": kpss_5[match_idx],
+                            "bbox": t_bbox,
                         }
 
                     tracked_det.append(t_bbox)
@@ -621,6 +667,37 @@ class FaceDetectors:
                 tracked_kpss_5.append(kpss_5[_i])
                 tracked_kpss_all.append(kpss[_i])
                 tracked_scores.append(_score_i)
+
+            # BT-08: coast recently lost tracks (missed detection for a few frames)
+            if coast_candidates:
+                with self._track_history_lock:
+                    _coast_hist = {
+                        _tid: self.track_history.get(_tid)
+                        for _tid, _, _ in coast_candidates
+                    }
+                for _tid, _gap, _tb in coast_candidates:
+                    _h = _coast_hist.get(_tid)
+                    if not _h or _h.get("kps") is None or _h.get("bbox") is None:
+                        continue
+                    # A real detection already covers this face: nothing to coast.
+                    if any(self._calculate_iou(_tb, _o) > 0.3 for _o in tracked_det):
+                        continue
+                    _ob = _h["bbox"]
+                    _old_c = np.array(
+                        [(_ob[0] + _ob[2]) / 2.0, (_ob[1] + _ob[3]) / 2.0]
+                    )
+                    _new_c = np.array(
+                        [(_tb[0] + _tb[2]) / 2.0, (_tb[1] + _tb[3]) / 2.0]
+                    )
+                    _ratio = (_tb[3] - _tb[1]) / max(float(_ob[3] - _ob[1]), 1e-6)
+                    _k = (
+                        (np.asarray(_h["kps"], dtype=np.float32) - _old_c) * _ratio
+                        + _new_c
+                    ).astype(np.float32)
+                    tracked_det.append(_tb)
+                    tracked_kpss_5.append(_k)
+                    tracked_kpss_all.append(_k)
+                    tracked_scores.append(_h["cum_score"] * (0.9**_gap))
 
             track_buffer = int(control.get("ByteTrackTrackBufferSlider", 30))
             with self._track_history_lock:

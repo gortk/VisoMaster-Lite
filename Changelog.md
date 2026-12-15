@@ -1,3 +1,9 @@
+### 1.0.30
+
+- Removed the "open file location" from the contextual menu in targets pane as it feels redundant and only 
+  causes a brief confusion with the more useful "open output folder" menu.
+- Patches for ByteTrack detection, hopefully will reduce face flickering in some cases. 
+
 ### 1.0.29
 
 - Replaced wrong colors in the UI to get a better uniform purple accent (some things were still using the old dark teal)

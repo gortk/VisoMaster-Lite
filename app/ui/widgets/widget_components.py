@@ -584,29 +584,6 @@ class TargetMediaCardButton(CardButton):
 
         self.deleteLater()
 
-    def open_target_path_by_explorer(self):
-        if os.path.exists(self.media_path):
-            # Normalize path
-            normalized_path = os.path.normpath(os.path.abspath(self.media_path))
-            print(normalized_path)
-            if sys.platform == "win32":
-                # Windows - use full path to explorer.exe to avoid PATH issues
-                try:
-                    # Method 1: Using subprocess without shell (more secure and reliable)
-                    subprocess.Popen(f'explorer /select,"{normalized_path}"')
-                except FileNotFoundError:
-                    # Fallback: Use full path to explorer.exe
-                    subprocess.Popen(
-                        f'C:\\Windows\\explorer.exe /select,"{normalized_path}"'
-                    )
-            elif sys.platform == "darwin":
-                # macOS
-                subprocess.run(["open", "-R", self.media_path])
-            else:
-                # Linux
-                directory = os.path.dirname(os.path.abspath(self.media_path))
-                subprocess.run(["xdg-open", directory])
-
     def open_output_in_folder(self):
         """Open the output folder that this target's results are written to.
 
@@ -683,10 +660,6 @@ class TargetMediaCardButton(CardButton):
         self.delete_action.triggered.connect(self.delete_target_media_to_trash)
         self.popMenu.addAction(self.delete_action)
 
-        self.open_path_action = QtGui.QAction("Open file location", self)
-        self.open_path_action.triggered.connect(self.open_target_path_by_explorer)
-        self.popMenu.addAction(self.open_path_action)
-
         self.open_output_action = QtGui.QAction("Open output folder", self)
         self.open_output_action.triggered.connect(self.open_output_in_folder)
         self.popMenu.addAction(self.open_output_action)
@@ -728,7 +701,6 @@ class TargetMediaCardButton(CardButton):
             self._release_context_menu(
                 "remove_action",
                 "delete_action",
-                "open_path_action",
                 "open_output_action",
                 "clear_all_media_action",
                 "delete_all_files_action",
