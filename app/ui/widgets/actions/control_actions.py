@@ -1323,6 +1323,22 @@ def handle_eye_symmetry_toggle(main_window: "MainWindow", new_value: bool) -> No
     """Eye Symmetry Fix switched off: unload the 478 landmark network if nothing else uses it."""
     if new_value:
         return
+    _unload_eye_landmarks_if_unused(main_window)
+
+
+def handle_iris_color_toggle(main_window: "MainWindow", new_value: bool) -> None:
+    """Change Iris Color switched off: unload the 478 landmark network if nothing else uses it."""
+    if new_value:
+        return
+    _unload_eye_landmarks_if_unused(main_window)
+
+
+def _unload_eye_landmarks_if_unused(main_window: "MainWindow") -> None:
+    params = getattr(main_window, "current_widget_parameters", None) or {}
+    if params.get("EyeSymmetryEnableToggle", False) or params.get(
+        "IrisColorEnableToggle", False
+    ):
+        return
     still_selected = bool(
         main_window.control.get("LandmarkDetectToggle", False)
         and str(main_window.control.get("LandmarkDetectModelSelection", "203")) == "478"

@@ -1,3 +1,7 @@
+### 1.0.31
+
+- New "Change Iris Color" option in Restorers tab.
+
 ### 1.0.30
 
 - Removed the "open file location" from the contextual menu in targets pane as it feels redundant and only 

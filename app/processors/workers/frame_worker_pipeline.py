@@ -14,6 +14,7 @@ import kornia.geometry.transform as kgm
 
 from app.processors.utils import auto_sharpness
 from app.processors.utils import eye_symmetry
+from app.processors.utils import iris_color
 from app.processors.utils import faceutil
 from app.processors.utils import platform_support
 
@@ -2649,6 +2650,7 @@ class PipelineProcessor:
             )
 
         swap = self._apply_eye_symmetry(swap, kps_5, tform, parameters)
+        swap = self._apply_iris_color(swap, kps_5, tform, parameters)
 
         if parameters.get("MouthParserStretchAfterToggle", False):
             mouth_overlay_pkg = None
@@ -3370,6 +3372,73 @@ class PipelineProcessor:
             if not getattr(self, "_eye_symmetry_warned", False):
                 self._eye_symmetry_warned = True
                 print(f"[WARN] Eye Symmetry Fix failed: {e}")
+            return swap
+
+    def _apply_iris_color(
+        self,
+        swap: torch.Tensor,
+        kps_5: np.ndarray,
+        tform: Any,
+        parameters: Any,
+    ) -> torch.Tensor:
+        """
+        Change Iris Color: recolors the iris of the final 512 px donor face with the
+        palette color chosen in the Face Restorer section (see ``iris_color``). The
+        iris structure, pupil, catchlight and eyelids are kept; only the color changes.
+        Left untouched whenever the eyes cannot be handled safely.
+        """
+        if not parameters.get("IrisColorEnableToggle", False):
+            return swap
+        strength = float(parameters.get("IrisColorStrengthSlider", 100)) / 100.0
+        if strength <= 0.0:
+            return swap
+        try:
+            matrix = cast(np.ndarray, tform.params)[0:2]
+            ones = np.ones((kps_5.shape[0], 1), dtype=np.float32)
+            dst_kps_5 = (np.hstack([kps_5, ones]) @ matrix.T).astype(np.float32)
+            landmarks = (
+                self.worker.function_worker.face_landmark_detectors.detect_iris_landmarks(
+                    swap.float(), dst_kps_5
+                )
+            )
+            if landmarks is None:
+                return swap
+
+            rgb = (
+                swap.detach()
+                .clamp(0, 255)
+                .to(torch.uint8)
+                .permute(1, 2, 0)
+                .contiguous()
+                .cpu()
+                .numpy()
+            )
+            color_name = str(
+                parameters.get("IrisColorSelection", iris_color.default_color_name())
+            )
+            result = iris_color.recolor_irises(
+                rgb, landmarks, iris_color.hex_for(color_name), strength
+            )
+            if result is None:
+                return swap
+
+            x0, y0, x1, y1, edited, alpha = result
+            device = swap.device
+            work_dtype = swap.dtype if swap.is_floating_point() else torch.float32
+            edited_t = (
+                torch.from_numpy(edited).to(device).permute(2, 0, 1).to(work_dtype)
+            )
+            alpha_t = torch.from_numpy(alpha).to(device).unsqueeze(0)
+            out = swap.clone()
+            region = swap[:, y0:y1, x0:x1].to(work_dtype)
+            out[:, y0:y1, x0:x1] = (
+                region * (1.0 - alpha_t) + edited_t * alpha_t
+            ).to(swap.dtype)
+            return out
+        except Exception as e:  # never let this optional effect break the swap
+            if not getattr(self, "_iris_color_warned", False):
+                self._iris_color_warned = True
+                print(f"[WARN] Change Iris Color failed: {e}")
             return swap
 
     # --- Automatic Sharpness (Auto Blend Softening) ------------------------------

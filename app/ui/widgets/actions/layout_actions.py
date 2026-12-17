@@ -234,6 +234,16 @@ def add_widgets_to_tab_layout(
                     widget.enable_refresh_frame = False
 
                 widget.addItems(cast(List[str], options))
+                option_colors = widget_data.get("option_colors")
+                if option_colors:
+                    # Palette selections: a small color swatch in front of each entry.
+                    widget.setIconSize(QtCore.QSize(28, 14))
+                    for _i in range(widget.count()):
+                        _hex = option_colors.get(widget.itemText(_i))
+                        if _hex:
+                            _pm = QtGui.QPixmap(28, 14)
+                            _pm.fill(QtGui.QColor(_hex))
+                            widget.setItemIcon(_i, QtGui.QIcon(_pm))
                 widget.setCurrentText(cast(str, default))
 
                 widget.reset_default_button = (

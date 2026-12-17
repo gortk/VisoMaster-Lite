@@ -1,5 +1,6 @@
 from typing import Any
 import app.ui.widgets.actions.control_actions as control_actions
+from app.processors.utils import iris_color
 
 COMMON_LAYOUT_DATA: Any = {
     "Face Restorer": {
@@ -368,6 +369,49 @@ COMMON_LAYOUT_DATA: Any = {
             "parentToggle": "EyeSymmetryEnableToggle",
             "requiredToggleValue": True,
             "help": "Adapts the copied iris to the lighting of the eye it is drawn on.",
+        },
+        "IrisColorEnableToggle": {
+            "level": 1,
+            "label": "Change Iris Color 💬",
+            "default": False,
+            "exec_function": control_actions.handle_iris_color_toggle,
+            "exec_function_args": [],
+            "help": (
+                "Changes the iris color of the final donor face to a color from the palette.\n\n"
+                "The structure of the original iris is kept (fibres, dark outer ring, \n"
+                "pupil, catchlight, eyelid shadow); only its color is remapped, in a \n"
+                "perceptual color space, so the result stays natural. The pupil stays \n"
+                "black and the white of the eye is not touched. The color is limited to \n"
+                "what real irises reach, so vivid palette colors never give neon eyes.\n\n"
+                "Runs after the restorers and the Eye Symmetry Fix. Uses the small 478-point \n"
+                "landmark model (a few MB) and a few milliseconds of CPU.\n"
+                "💡 Does nothing when the eyes are closed, turned away or the iris is not found.\n"
+                "ℹ  The palette can be edited in app/processors/utils/iris_palette.json."
+            ),
+        },
+        "IrisColorSelection": {
+            "level": 2,
+            "label": "Iris Color",
+            "options": iris_color.palette_names(),
+            "option_colors": iris_color.load_palette(),
+            "default": iris_color.default_color_name(),
+            "parentToggle": "IrisColorEnableToggle",
+            "requiredToggleValue": True,
+            "help": "Target iris color (approximate color of the iris, mid-tone).",
+        },
+        "IrisColorStrengthSlider": {
+            "level": 2,
+            "label": "Strength",
+            "min_value": "0",
+            "max_value": "100",
+            "default": "40",
+            "step": 1,
+            "parentToggle": "IrisColorEnableToggle",
+            "requiredToggleValue": True,
+            "help": (
+                "How much of the new color is applied. Lower it to keep more of the original \n"
+                "iris color (a natural mix) or to make the color more subtle."
+            ),
         },
     },
     "Expression Restorer": {
