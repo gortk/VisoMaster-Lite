@@ -33,14 +33,6 @@ userbase, meaning anybody can modify the app, share the extensions to others int
 
 Head to the repo to send yours or see whats in it. 
 
----
-[![Join the group on Valour](https://img.shields.io/badge/Chat-on%20Valour-5865F2?logo=chatbot&logoColor=white)](https://valour.gg/i/31sllEe3#e2ee=31sllEe3.YMat9AeCDH_B7BKA2GdVig)
-
-
-> *Valour is an encrypted discord clone that lets you create an account only with an email, no phone numbers needed.*
-
-[<img width="auto" height="128" alt="googleplay-badge-01-getit width-1440" src="https://github.com/user-attachments/assets/fff74a24-15e1-4641-91e8-7b1601306a84" />](https://play.google.com/store/apps/details?id=gg.valour.app)
-
 
 
 ---
