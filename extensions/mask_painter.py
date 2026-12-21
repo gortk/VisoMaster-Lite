@@ -11,6 +11,9 @@ class MaskPainterExtension(QtCore.QObject):
         self.enabled = False
         self.mask = None            # uint8 (H,W): 255 = keep swap
         self.mask_frame = None
+        self.mask_media = None
+        self.tab = None             # our page, set by setup()
+        self._active = False        # overlay + mouse painting currently on
         self.brush_size = 60
         self.erase_mode = False
         self._painting = False
@@ -49,10 +52,17 @@ class MaskPainterExtension(QtCore.QObject):
         if size is None:
             return False
         w, h = size
-        if self.mask is None or self.mask.shape != (h, w):
+        if (self.mask is None or self.mask.shape != (h, w)
+                or not self._mask_is_current()):
             self.mask = np.zeros((h, w), dtype=np.uint8)
             self.mask_frame = self._frame_number()
+            self.mask_media = self.main_window.video_processor.media_path
         return True
+
+    def _mask_is_current(self):
+        """True if the mask was painted on the frame now being shown."""
+        return (self.mask_frame == self._frame_number()
+                and self.mask_media == self.main_window.video_processor.media_path)
 
     def _capture_original_reference(self):
         vp = self.main_window.video_processor
@@ -75,11 +85,19 @@ class MaskPainterExtension(QtCore.QObject):
 
     def _get_original_frame(self):
         vp = self.main_window.video_processor
+        number = vp.current_frame_number
         cache = getattr(vp, "_seek_cached_frame", None)
-        if cache and cache[0] == vp.current_frame_number:
+        if cache and cache[0] == number:
             return cache[1]
+        if (vp.file_type == "video"
+                and getattr(vp, "_cached_raw_frame_media_path", None) == vp.media_path
+                and getattr(vp, "_cached_raw_frame_number", None) == number):
+            return vp._cached_raw_frame_bgr
+        if (vp.file_type == "image"
+                and getattr(vp, "_cached_raw_image_path", None) == vp.media_path):
+            return vp._cached_raw_image_bgr
         if (self._original_ref is not None
-                and self._original_ref_frame == vp.current_frame_number):
+                and self._original_ref_frame == number):
             return self._original_ref
         return None
 
@@ -106,6 +124,12 @@ class MaskPainterExtension(QtCore.QObject):
 
     def _update_overlay(self):
         if self._mask_item is None or self.mask is None:
+            return
+        try:
+            if self._mask_item.scene() is None:
+                return
+        except RuntimeError:  # deleted when the scene was cleared
+            self._mask_item = self._brush_item = None
             return
         h, w = self.mask.shape[:2]
         rgba = np.zeros((h, w, 4), dtype=np.uint8)
@@ -149,13 +173,40 @@ class MaskPainterExtension(QtCore.QObject):
         if self._brush_item is None:
             return
         r = self.brush_size / 2.0
-        self._brush_item.setRect(
-            mask_pos[0] - r, mask_pos[1] - r, self.brush_size, self.brush_size
-        )
+        try:
+            self._brush_item.setRect(
+                mask_pos[0] - r, mask_pos[1] - r, self.brush_size, self.brush_size
+            )
+        except RuntimeError:
+            self._mask_item = self._brush_item = None
+
+    def _show_red(self, visible):
+        for item in (self._mask_item, self._brush_item):
+            try:
+                if item is not None:
+                    item.setVisible(visible)
+            except RuntimeError:
+                pass
+
+    def _ensure_overlay(self):
+        """(Re)create the overlay if needed (new media) and make it visible."""
+        try:
+            alive = (self._mask_item is not None
+                     and self._mask_item.parentItem() is self._pixmap_item())
+        except RuntimeError:
+            alive = False
+        if not alive:
+            self._mask_item = self._brush_item = None
+            self._install_overlay()
+        self._show_red(True)
 
     # ---------- event filter ----------
     def eventFilter(self, watched, event):
-        if not self.enabled:
+        if watched is self.tab:
+            if event.type() in (QtCore.QEvent.Type.Show, QtCore.QEvent.Type.Hide):
+                self._set_active(event.type() == QtCore.QEvent.Type.Show)
+            return False
+        if not self._active:
             return False
         view = self.main_window.graphicsViewFrame
         if watched is not view.viewport():
@@ -168,6 +219,7 @@ class MaskPainterExtension(QtCore.QObject):
         if et == QtCore.QEvent.Type.MouseButtonPress:
             if event.button() == QtCore.Qt.LeftButton:
                 self._ensure_mask()
+                self._ensure_overlay()  # brings the red back after Apply
                 self._painting = True
                 p = self._viewport_to_mask(event.pos())
                 self._last_mask_pos = p
@@ -191,7 +243,7 @@ class MaskPainterExtension(QtCore.QObject):
     def on_frame_processed(self, frame):
         if not self.enabled or self.mask is None:
             return
-        if self.mask_frame != self._frame_number():
+        if not self._mask_is_current() or not self.mask.any():
             return
         original = self._get_original_frame()
         if original is None:
@@ -213,12 +265,23 @@ class MaskPainterExtension(QtCore.QObject):
     # ---------- public controls ----------
     def set_enabled(self, checked):
         self.enabled = bool(checked)
-        view = self.main_window.graphicsViewFrame
-        vp = view.viewport()
         if self.enabled:
             self._capture_original_reference()
-            self._ensure_mask()
-            self._install_overlay()
+        self._set_active(self.tab is not None and self.tab.isVisible())
+
+    def _set_active(self, tab_visible):
+        """Overlay and painting are on only while enabled AND our tab is shown.
+
+        The mask itself keeps applying to the frame when the tab is hidden.
+        """
+        active = self.enabled and tab_visible
+        if active == self._active:
+            return
+        self._active = active
+        vp = self.main_window.graphicsViewFrame.viewport()
+        if active:
+            self._ensure_overlay()
+            self._update_overlay()
             vp.setMouseTracking(True)
             vp.setCursor(QtCore.Qt.CursorShape.CrossCursor)
             vp.installEventFilter(self)
@@ -233,6 +296,14 @@ class MaskPainterExtension(QtCore.QObject):
             self._painting = False
             self._last_mask_pos = None
 
+    def apply_mask(self):
+        """Reprocess the current frame so the preview shows the painted mask."""
+        if not self.enabled or self.mask is None:
+            return
+        self._show_red(False)  # otherwise the tint hides the result
+        from app.ui.widgets.actions import common_actions
+        common_actions.refresh_frame(self.main_window)
+
     def clear_mask(self):
         if self.mask is not None:
             self.mask[:] = 0
@@ -245,8 +316,9 @@ class MaskPainterExtension(QtCore.QObject):
 
     def refresh_reference(self):
         self._capture_original_reference()
-        self._ensure_mask()
-        self._install_overlay()
+        if self._active:
+            self._ensure_overlay()
+            self._update_overlay()
 
     def on_app_close(self):
         try:
@@ -266,8 +338,9 @@ def setup(main_window):
         "Left-drag on the preview to paint. Red overlay = pixels that keep "
         "the swapped face; unpainted pixels are restored to the original frame.<br><br>"
         "Hold <b>Shift</b> (or enable Erase mode) to remove paint.<br>"
-        "The mask applies to the frame it was painted on. Seek, paint, then "
-        "press <b>Swap</b> or frame-step to reprocess and see the result."
+        "The mask applies to the frame it was painted on. Paint, then press "
+        "<b>Apply Mask to Preview</b> to see the result. Paint again to bring "
+        "the red overlay back."
     )
     info.setWordWrap(True)
     layout.addWidget(info)
@@ -278,6 +351,10 @@ def setup(main_window):
     erase_toggle = QtWidgets.QCheckBox("Erase Mode")
     erase_toggle.toggled.connect(lambda c: setattr(ext, "erase_mode", c))
     layout.addWidget(erase_toggle)
+
+    apply_btn = QtWidgets.QPushButton("Apply Mask to Preview")
+    apply_btn.clicked.connect(ext.apply_mask)
+    layout.addWidget(apply_btn)
 
     refresh_btn = QtWidgets.QPushButton("Refresh Reference Frame")
     refresh_btn.clicked.connect(ext.refresh_reference)
@@ -317,6 +394,8 @@ def setup(main_window):
     layout.addStretch()
 
     enable_toggle.toggled.connect(ext.set_enabled)
+    ext.tab = tab
+    tab.installEventFilter(ext)  # hide the red overlay when leaving the tab
 
     # Tabs now live in the full-width row under the menu bar.
     add_tab = getattr(main_window, "add_parameter_tab", None)
