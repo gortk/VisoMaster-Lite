@@ -8,7 +8,7 @@
 
 import sys
 from PySide6 import QtWidgets
-from .core import PATHS, must_exist, apply_theme_to_app
+from .core import PATHS, must_exist, apply_theme_to_app, ensure_extra_dependencies
 from .launcher_window import LauncherWindow
 
 
@@ -22,6 +22,9 @@ def main():
         must_exist(PATHS["GIT_EXE"], "portable git.exe")
         must_exist(PATHS["APP_DIR"], "VisoMaster-Lite directory")
         must_exist(PATHS["MAIN_PY"], "VisoMaster-Lite main.py")
+
+        # --- Install packages the app needs beyond requirements (non-fatal) ---
+        ensure_extra_dependencies()
 
         # --- Enable Ctrl+C in console ---
         import signal

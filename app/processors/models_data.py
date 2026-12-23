@@ -393,6 +393,18 @@ RECAST_TRT_WORKSPACE_CAP_BYTES: int | None = None
 # have no FP16 kernel and must stay FP32.
 recast_fp16_models: list[str] = []
 
+# --- TensorRT-RTX -------------------------------------------------------------
+# TensorRT-RTX is strongly typed: precision comes from the ONNX file, not from a
+# builder flag. For TensorRT-RTX the models in fp16_safe_models_list (and
+# recast_fp16_models) are therefore converted to an FP16 ONNX sidecar
+# (``*.rtxfp16.onnx``, see trt_rtx_support.prepare_fp16_model). The conversion is
+# validated against the FP32 outputs and silently falls back to FP32 when it does
+# not match, so the measured FP16 policy above stays the single source of truth.
+#
+# Models listed here never use TensorRT-RTX and always run on the CUDA provider.
+# Add a model if its TensorRT-RTX session fails to build or misbehaves.
+trt_rtx_excluded_models: list[str] = []
+
 models_list: list[dict[str, Any]] = [
     {
         "model_name": "Inswapper128",

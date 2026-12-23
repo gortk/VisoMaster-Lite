@@ -91,7 +91,7 @@ class FunctionWorker:
 
     def request_ort_arena_shrink(self) -> None:
         """Asks each ORT session to release its unused GPU arena memory on its next run."""
-        if self.mp.provider_name != "CUDA":
+        if self.mp.provider_name not in ("CUDA", "TensorRT-RTX"):
             return
         with self._session_locks_mutex:
             self._ort_shrink_generation += 1

@@ -42,6 +42,7 @@ def resolve_paths():
         "MAIN_PY": repo_dir / "main.py",
         "DOWNLOAD_PY": repo_dir / "download_models.py",
         "OPTIMIZE_PY": app_dir / "tools" / "optimize_models.py",
+        "FP16_PY": app_dir / "tools" / "convert_models_fp16.py",
         "PORTABLE_CFG": base_dir / "portable.cfg",
     }
 
@@ -100,19 +101,26 @@ _UV_HTTP_RETRIES = "5"
 _UV_CONCURRENT_DOWNLOADS = "4"
 
 
+def _uv_env(fast_fail: bool = False) -> dict:
+    """uv network tuning; existing user-provided uv environment values win."""
+    env = os.environ.copy()
+    env.setdefault("UV_HTTP_TIMEOUT", "30" if fast_fail else _UV_HTTP_TIMEOUT)
+    env.setdefault("UV_HTTP_RETRIES", "2" if fast_fail else _UV_HTTP_RETRIES)
+    env.setdefault("UV_CONCURRENT_DOWNLOADS", _UV_CONCURRENT_DOWNLOADS)
+    return env
+
+
 def uv_pip_install():
     """Run dependency installation using the portable uv executable.
 
     Passes uv network tuning via environment variables so that slow or unstable
     connections (common in portable installs) do not abort mid-install with a
     cryptic timeout error. Existing user-provided uv environment values win.
-    """
-    env = os.environ.copy()
-    env.setdefault("UV_HTTP_TIMEOUT", _UV_HTTP_TIMEOUT)
-    env.setdefault("UV_HTTP_RETRIES", _UV_HTTP_RETRIES)
-    env.setdefault("UV_CONCURRENT_DOWNLOADS", _UV_CONCURRENT_DOWNLOADS)
 
-    return subprocess.run(
+    Also installs the extra packages the app needs on top of the requirements
+    file (see ``ensure_extra_dependencies``); a failure there never fails this.
+    """
+    result = subprocess.run(
         [
             str(PATHS["UV_EXE"]),
             "pip",
@@ -123,7 +131,135 @@ def uv_pip_install():
             str(PATHS["PYTHON_EXE"]),
         ],
         cwd=str(PATHS["APP_DIR"]),
-        env=env,
+        env=_uv_env(),
         check=True,
         shell=False,
     )
+    ensure_extra_dependencies()
+    return result
+
+
+# ---------- Extra dependencies (installed automatically) ----------
+#
+# Packages the app uses that are not part of requirements_cu*.txt. They are
+# checked in the portable interpreter on every launcher start and installed when
+# missing, so a plain start of the launcher is enough.
+#
+# TensorRT-RTX ("TensorRT-RTX" in Providers Priority) ships as an ONNX Runtime
+# plugin wheel that bundles its own runtime. It is installed with --no-deps: the
+# wheel depends on the plain "onnxruntime" package, which would otherwise replace
+# the onnxruntime-gpu build from the requirements file.
+#
+# Set VISOMASTER_SKIP_EXTRA_DEPS=1 to turn this off.
+_MIN_ORT = (1, 24)
+
+
+def _rtx_dist_names() -> tuple[str, str]:
+    """(wheel to install, ...) matching the CUDA flavour of the requirements file."""
+    cu = "cu12" if "cu12" in PATHS["REQ_FILE"].name.lower() else "cu13"
+    return f"onnxruntime-ep-nv-tensorrt-rtx-{cu}", cu
+
+
+def _installed_versions(names: list[str]) -> dict:
+    """Versions of ``names`` in the portable interpreter ({} entry if missing)."""
+    code = (
+        "import json,sys,importlib.metadata as m\n"
+        "out={}\n"
+        "for n in sys.argv[1:]:\n"
+        "    try: out[n]=m.version(n)\n"
+        "    except Exception: out[n]=None\n"
+        "print(json.dumps(out))"
+    )
+    import json
+
+    proc = subprocess.run(
+        [str(PATHS["PYTHON_EXE"]), "-c", code, *names],
+        capture_output=True,
+        text=True,
+        shell=False,
+    )
+    return json.loads(proc.stdout.strip().splitlines()[-1])
+
+
+def _online(host: str = "pypi.org", port: int = 443, timeout: float = 3.0) -> bool:
+    import socket
+
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def ensure_extra_dependencies() -> bool:
+    """Install the extra packages that are missing. True when all are present.
+
+    Never raises: the launcher and the app keep working without them (the
+    TensorRT-RTX provider simply does not show up).
+    """
+    if os.environ.get("VISOMASTER_SKIP_EXTRA_DEPS") == "1":
+        return True
+    try:
+        rtx_dist, _cu = _rtx_dist_names()
+        rtx_candidates = [
+            "onnxruntime-ep-nv-tensorrt-rtx-cu13",
+            "onnxruntime-ep-nv-tensorrt-rtx-cu12",
+        ]
+        versions = _installed_versions(
+            ["onnx", "onnxruntime-gpu", "onnxruntime", *rtx_candidates]
+        )
+    except Exception as e:
+        print(f"[Launcher] Could not check extra dependencies: {e}")
+        return False
+
+    # (display name, uv arguments)
+    todo: list[tuple[str, list[str]]] = []
+    if not versions.get("onnx"):
+        todo.append(("onnx", ["onnx"]))
+    if not any(versions.get(c) for c in rtx_candidates):
+        todo.append((rtx_dist, ["--no-deps", rtx_dist]))
+
+    ok = True
+    if todo:
+        if not _online():
+            print(
+                "[Launcher] Offline: skipping install of "
+                + ", ".join(n for n, _ in todo)
+                + " (will retry on the next start)."
+            )
+            ok = False
+        else:
+            for name, args in todo:
+                print(f"[Launcher] Installing missing dependency: {name} ...")
+                try:
+                    subprocess.run(
+                        [
+                            str(PATHS["UV_EXE"]),
+                            "pip",
+                            "install",
+                            *args,
+                            "--python",
+                            str(PATHS["PYTHON_EXE"]),
+                        ],
+                        cwd=str(PATHS["APP_DIR"]),
+                        env=_uv_env(fast_fail=True),
+                        check=True,
+                        shell=False,
+                    )
+                except Exception as e:
+                    print(f"[Launcher] Could not install {name}: {e}")
+                    ok = False
+
+    ort = versions.get("onnxruntime-gpu") or versions.get("onnxruntime")
+    if ort:
+        try:
+            nums = tuple(int("".join(c for c in p if c.isdigit()) or 0) for p in ort.split(".")[:2])
+        except ValueError:
+            nums = (0, 0)
+        if nums < _MIN_ORT:
+            print(
+                f"[Launcher] Note: onnxruntime {ort} is older than "
+                f"{_MIN_ORT[0]}.{_MIN_ORT[1]}; the TensorRT-RTX provider needs "
+                "1.24 or newer and stays hidden until the requirements pin it."
+            )
+    return ok

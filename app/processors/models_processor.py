@@ -38,6 +38,7 @@ from torchvision.transforms import v2
 
 from app.processors.utils import faceutil
 from app.processors.utils import platform_support
+from app.processors.utils import trt_rtx_support
 
 from PySide6 import QtCore
 
@@ -62,6 +63,7 @@ from app.processors.models_data import (
     recast_fp16_models,
     RECAST_CUDA_ARENA_SAME_AS_REQUESTED,
     RECAST_TRT_WORKSPACE_CAP_BYTES,
+    trt_rtx_excluded_models,
     ARCFACE_DST,
     FFHQ_KPS,
     LANDMARKS_SUBSET_IDXS,
@@ -279,6 +281,8 @@ class ModelsProcessor(QtCore.QObject):
         self._build_job_seq = itertools.count(1)
 
         self._models_loading: set = set()
+        # True while the "TensorRT-RTX" provider is selected (see trt_rtx_support).
+        self.use_trt_rtx: bool = False
         self.providers: list = self._default_providers()
         self.syncvec = torch.empty((1, 1), dtype=torch.float32, device=self.device)
         self.nThreads = 1
@@ -346,6 +350,7 @@ class ModelsProcessor(QtCore.QObject):
         model_name: str,
         timeout_seconds: int = 900,
         job_id: Optional[str] = None,
+        rtx_config: Optional[Dict[str, Any]] = None,
     ) -> int:
         config = {
             "model_path": onnx_path,
@@ -353,6 +358,8 @@ class ModelsProcessor(QtCore.QObject):
             "trt_options": trt_options,
             "session_options": session_options_dict,
         }
+        if rtx_config:
+            config["rtx"] = rtx_config
 
         config_path = None
         probe_process = None
@@ -432,6 +439,109 @@ class ModelsProcessor(QtCore.QObject):
                     os.remove(config_path)
                 except OSError:
                     pass
+
+    # ---- TensorRT-RTX -------------------------------------------------------
+
+    @staticmethod
+    def _run_keeping_gui_alive(fn):
+        """Run ``fn`` in a worker thread while the GUI thread keeps painting."""
+        app = QtCore.QCoreApplication.instance()
+        on_gui_thread = (
+            app is not None and QtCore.QThread.currentThread() == app.thread()
+        )
+        if not on_gui_thread:
+            return fn()
+        outcome: Dict[str, Any] = {}
+
+        def _target() -> None:
+            try:
+                outcome["value"] = fn()
+            except BaseException as err:  # re-raised below on the caller's thread
+                outcome["error"] = err
+
+        thread = threading.Thread(target=_target, daemon=True)
+        thread.start()
+        while thread.is_alive():
+            QtCore.QCoreApplication.processEvents()
+            time.sleep(0.05)
+        thread.join()
+        if "error" in outcome:
+            raise outcome["error"]
+        return outcome.get("value")
+
+    def _prepare_rtx_model(self, model_name: str, onnx_path: str) -> str:
+        """ONNX file TensorRT-RTX should load: an FP16 sidecar for models the app
+        treats as FP16-safe (TensorRT-RTX is strongly typed, so the FP16 has to be
+        in the file), otherwise the file itself."""
+        if not (
+            model_name in fp16_safe_models_list or model_name in recast_fp16_models
+        ):
+            return onnx_path
+        cached = trt_rtx_support.fp16_decision_cached(onnx_path)
+        if cached is not None:
+            return cached
+        job_id = self._make_build_job_id("rtxfp16", model_name)
+        self.trt_build_started.emit(job_id, model_name, 1, 120)
+        self.trt_build_status.emit(
+            job_id, "Creating and validating the FP16 model for TensorRT-RTX..."
+        )
+        try:
+            return self._run_keeping_gui_alive(
+                lambda: trt_rtx_support.prepare_fp16_model(onnx_path, model_name)
+            )
+        except Exception as err:
+            print(f"[WARN] FP16 preparation failed for {model_name}: {err}")
+            return onnx_path
+        finally:
+            self.trt_build_finished.emit(job_id)
+
+    def _ensure_rtx_cache(
+        self,
+        model_name: str,
+        onnx_path: str,
+        rtx_options: Dict[str, Any],
+        fallback_providers: list,
+    ) -> bool:
+        """Build the TensorRT-RTX engine cache in an isolated process.
+
+        True when the cache is ready, False when the build failed (the caller then
+        runs the model on CUDA instead).
+        """
+        if trt_rtx_support.cache_is_valid(model_name, onnx_path, rtx_options):
+            return True
+        max_attempts = 2
+        job_id = self._make_build_job_id("rtx", model_name)
+        self.trt_build_started.emit(job_id, model_name, max_attempts, 120)
+        providers_list = [(trt_rtx_support.EP_NAME, rtx_options)] + list(
+            fallback_providers
+        )
+        try:
+            for attempt in range(max_attempts):
+                self.trt_build_attempt.emit(job_id, attempt + 1)
+                exit_code = self._run_build_probe(
+                    onnx_path,
+                    providers_list,
+                    {"device_id": self.gpu_id},
+                    {"intra_op_num_threads": 1},
+                    model_name,
+                    timeout_seconds=600,
+                    job_id=job_id,
+                    rtx_config={"options": rtx_options, "gpu_id": self.gpu_id},
+                )
+                if exit_code == 0:
+                    trt_rtx_support.mark_built(model_name, onnx_path, rtx_options)
+                    return True
+                print(
+                    f"[WARN] TensorRT-RTX build attempt {attempt + 1} for "
+                    f"{model_name} failed (exit code {exit_code})."
+                )
+                trt_rtx_support.clear_cache(model_name)
+        except Exception:
+            traceback.print_exc()
+            trt_rtx_support.clear_cache(model_name)
+        finally:
+            self.trt_build_finished.emit(job_id)
+        return False
 
     def _ensure_trt_ready_onnx(self, model_name: str, onnx_path: str) -> str:
         if model_name not in tensorrt_shape_infer_models:
@@ -847,13 +957,41 @@ class ModelsProcessor(QtCore.QObject):
                             for p in model_providers
                         ]
 
-                is_tensorrt_load = any(
+                use_rtx = (
+                    self.use_trt_rtx
+                    and onnx_path.lower().endswith(".onnx")
+                    and canonical_name not in trt_rtx_excluded_models
+                )
+                rtx_options: Dict[str, Any] = {}
+                source_onnx_path = onnx_path
+                if use_rtx:
+                    onnx_path = self._prepare_rtx_model(canonical_name, onnx_path)
+                    try:
+                        total_vram = torch.cuda.get_device_properties(
+                            self.gpu_id
+                        ).total_memory
+                    except Exception:
+                        total_vram = 0
+                    rtx_options = trt_rtx_support.build_options(
+                        canonical_name, total_vram
+                    )
+                    if not self._ensure_rtx_cache(
+                        canonical_name, onnx_path, rtx_options, model_providers
+                    ):
+                        print(
+                            f"[WARN] TensorRT-RTX build failed for {canonical_name}; "
+                            "running it on the CUDA provider instead."
+                        )
+                        use_rtx = False
+                        onnx_path = source_onnx_path
+
+                is_tensorrt_load = use_rtx or any(
                     (p[0] if isinstance(p, tuple) else p) == "TensorrtExecutionProvider"
                     for p in model_providers
                 )
 
                 if onnx_path.lower().endswith(".onnx"):
-                    if is_tensorrt_load:
+                    if is_tensorrt_load and not use_rtx:
                         cache_is_valid = cache_state is not None
 
                         if not cache_is_valid:
@@ -974,7 +1112,43 @@ class ModelsProcessor(QtCore.QObject):
                         except Exception:
                             pass  # option not supported by this ONNX Runtime build
 
-                    session_cls = onnxruntime.InferenceSession
+                    plain_session_cls = onnxruntime.InferenceSession
+                    rtx_session_used = False
+
+                    def session_cls(path, sess_options=None, providers=None):
+                        """Create the session; TensorRT-RTX first, CUDA as fallback."""
+                        nonlocal rtx_session_used
+                        if use_rtx:
+                            try:
+                                inst = trt_rtx_support.create_session(
+                                    path,
+                                    sess_options,
+                                    rtx_options,
+                                    providers,
+                                    self.gpu_id,
+                                )
+                                if trt_rtx_support.session_runs_on_cpu_only(inst):
+                                    raise RuntimeError("session fell back to the CPU")
+                                if not trt_rtx_support.smoke_test(inst):
+                                    raise RuntimeError("smoke test failed")
+                                rtx_session_used = True
+                                return inst
+                            except Exception as rtx_err:
+                                print(
+                                    f"[WARN] TensorRT-RTX session for {canonical_name} "
+                                    f"failed ({rtx_err}); using the CUDA provider."
+                                )
+                                trt_rtx_support.clear_cache(canonical_name)
+                                fresh = onnxruntime.SessionOptions()
+                                fresh.log_severity_level = 3
+                                return plain_session_cls(
+                                    source_onnx_path,
+                                    sess_options=fresh,
+                                    providers=providers,
+                                )
+                        return plain_session_cls(
+                            path, sess_options=sess_options, providers=providers
+                        )
 
                     app = QtCore.QCoreApplication.instance()
                     on_gui_thread = (
@@ -1012,9 +1186,10 @@ class ModelsProcessor(QtCore.QObject):
                             providers=model_providers,
                         )
 
-                    self._ensure_session_not_on_cpu(
-                        canonical_name, model_instance, model_providers
-                    )
+                    if not rtx_session_used:
+                        self._ensure_session_not_on_cpu(
+                            canonical_name, model_instance, model_providers
+                        )
 
                     if build_was_triggered:
                         if torch.cuda.is_available():
@@ -1540,7 +1715,23 @@ class ModelsProcessor(QtCore.QObject):
         Updates the internal device and provider lists.
         Called exclusively by the FunctionWorker after it safely unloads active models.
         """
+        self.use_trt_rtx = False
         match provider_name:
+            case "TensorRT-RTX":
+                reason = trt_rtx_support.unavailable_reason(self.gpu_id)
+                if reason:
+                    raise RuntimeError(f"TensorRT-RTX is not available: {reason}.")
+                trt_rtx_support.ensure_registered()
+                # CUDA/CPU take the nodes TensorRT-RTX cannot (and the DFM / helper
+                # sessions that create their own session from self.providers).
+                providers = [
+                    ("CUDAExecutionProvider", {"device_id": self.gpu_id}),
+                    ("CPUExecutionProvider"),
+                ]
+                self.device = f"cuda:{self.gpu_id}"
+                self.device_type = "cuda"
+                self.use_trt_rtx = True
+
             case "TensorRT" | "TensorRT-Engine":
                 if not TENSORRT_AVAILABLE or trt is None:
                     raise RuntimeError("TensorRT is not installed.")

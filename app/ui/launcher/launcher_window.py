@@ -74,6 +74,16 @@ ACTIONS_MAINT = [
         "Simplify ONNX models with onnxsim + shape inference for faster inference",
     ),
     (
+        "Convert ONNX to FP16",
+        "on_convert_models_fp16",
+        "Validated FP16 versions of FP16-safe models: less VRAM, faster. Originals are backed up",
+    ),
+    (
+        "Restore FP32 ONNX",
+        "on_restore_fp32_models",
+        "Put back the FP32 originals saved by the FP16 conversion",
+    ),
+    (
         "Revert to Original Models",
         "on_revert_optimized_models",
         "Delete optimized models and re-download the originals",
@@ -700,6 +710,65 @@ class LauncherWindow(QtWidgets.QWidget):
             "Model optimization finished.\n\n"
             "See optimize_models.log in the application directory for details.\n"
             "Hash verification will be skipped for existing models on next update check.",
+        )
+
+    def on_convert_models_fp16(self):
+        confirm = QtWidgets.QMessageBox.question(
+            self,
+            "Convert ONNX to FP16",
+            "This creates FP16 versions of the models the app treats as FP16-safe.\n\n"
+            "Each FP16 model is compared with the original on test inputs and is only\n"
+            "kept if its output matches closely; otherwise the original stays.\n"
+            "Models that are known to break in FP16 are never touched.\n"
+            "Originals are saved in model_assets/fp32-backup (use 'Restore FP32 ONNX').\n\n"
+            "This may take several minutes and needs the GPU. Continue?",
+            QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No,
+        )
+        if confirm != QtWidgets.QMessageBox.Yes:
+            return
+
+        print("[Launcher] Converting models to FP16...")
+        with with_busy_state(self, busy=True, text="Converting models to FP16..."):
+            run_python(PATHS["FP16_PY"])
+            try:
+                write_portable_cfg({"USE_OPTIMIZED_MODELS": "true"})
+                print("[Launcher] Set USE_OPTIMIZED_MODELS=true in portable.cfg.")
+            except Exception as e:
+                print(f"[Launcher] Warning: Could not update portable.cfg: {e}")
+            print("[Launcher] FP16 conversion complete.")
+
+        QtWidgets.QMessageBox.information(
+            self,
+            "FP16 Conversion Complete",
+            "FP16 conversion finished.\n\n"
+            "See convert_models_fp16.log in the application directory for which "
+            "models were converted and which were kept as they were.\n"
+            "TensorRT engines of converted models rebuild on next use.",
+        )
+
+    def on_restore_fp32_models(self):
+        from pathlib import Path
+
+        backup_dir = Path(PATHS["APP_DIR"]) / "model_assets" / "fp32-backup"
+        if not backup_dir.is_dir() or not any(backup_dir.rglob("*.onnx")):
+            QtWidgets.QMessageBox.information(
+                self,
+                "Nothing to Restore",
+                "No FP32 backup found in model_assets/fp32-backup/.",
+            )
+            return
+        confirm = QtWidgets.QMessageBox.question(
+            self,
+            "Restore FP32 ONNX",
+            "The FP32 originals will replace the FP16 models. Continue?",
+            QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No,
+        )
+        if confirm != QtWidgets.QMessageBox.Yes:
+            return
+        with with_busy_state(self, busy=True, text="Restoring FP32 models..."):
+            run_python(PATHS["FP16_PY"], ["--restore"])
+        QtWidgets.QMessageBox.information(
+            self, "Restore Complete", "FP32 models restored."
         )
 
     def on_revert_optimized_models(self):

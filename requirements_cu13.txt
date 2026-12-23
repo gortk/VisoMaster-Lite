@@ -1,3 +1,4 @@
+onnxruntime-ep-nv-tensorrt-rtx==0.5.1
 absl-py==2.4.0
 aiohappyeyeballs==2.6.1
 aiohttp==3.13.5

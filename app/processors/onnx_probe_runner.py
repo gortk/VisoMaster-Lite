@@ -77,6 +77,8 @@ def main() -> int:
         if gpu_id != 0 and torch.cuda.is_available():
             torch.cuda.set_device(gpu_id)
 
+        rtx_cfg = config.get("rtx")
+
         # Reconstruct the providers list (JSON turns tuples into lists).
         providers = []
         for entry in providers_list:
@@ -93,9 +95,28 @@ def main() -> int:
             flush=True,
         )
         # This call is the one that triggers the build/cache generation.
-        session = onnxruntime.InferenceSession(
-            model_path, sess_options=session_options, providers=providers
-        )
+        if rtx_cfg:
+            # TensorRT-RTX is a plugin EP: register it in this process and let
+            # trt_rtx_support attach it (the CUDA/CPU entries are the fallback).
+            from app.processors.utils import trt_rtx_support
+
+            fallback = [p for p in providers if (p[0] if isinstance(p, tuple) else p)
+                        != trt_rtx_support.EP_NAME]
+            session = trt_rtx_support.create_session(
+                model_path,
+                session_options,
+                rtx_cfg["options"],
+                fallback,
+                int(rtx_cfg.get("gpu_id", 0)),
+            )
+            if trt_rtx_support.session_runs_on_cpu_only(session):
+                raise RuntimeError("TensorRT-RTX session fell back to the CPU")
+            if not trt_rtx_support.smoke_test(session):
+                raise RuntimeError("TensorRT-RTX smoke test failed")
+        else:
+            session = onnxruntime.InferenceSession(
+                model_path, sess_options=session_options, providers=providers
+            )
 
         # Wait until all CUDA operations (i.e., the engine build and the
         # serialization to disk) are *fully* complete before exiting.

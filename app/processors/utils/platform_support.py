@@ -60,6 +60,19 @@ def has_tensorrt() -> bool:
         return False
 
 
+def has_tensorrt_rtx(gpu_id: int = 0) -> bool:
+    """True when TensorRT-RTX (ONNX Runtime plugin EP) can be used on this GPU.
+
+    Cheap check only; the plugin is registered lazily when first selected.
+    """
+    try:
+        from app.processors.utils import trt_rtx_support
+
+        return trt_rtx_support.is_available(gpu_id)
+    except Exception:
+        return False
+
+
 def has_coreml() -> bool:
     """True when ONNX Runtime exposes the CoreML execution provider."""
     return "CoreMLExecutionProvider" in _onnxruntime_providers()
@@ -93,6 +106,8 @@ def available_execution_providers() -> list:
     if has_cuda():
         if has_tensorrt():
             providers.extend(["TensorRT", "TensorRT-Engine"])
+        if has_tensorrt_rtx():
+            providers.append("TensorRT-RTX")
         providers.append("CUDA")
     if has_coreml() and has_neural_engine():
         providers.append("CoreML")
@@ -114,7 +129,7 @@ def torch_device_for_provider(provider_name: str, gpu_id: int = 0) -> tuple:
     the bare backend name used for ``torch.autocast`` and for the ``!= "cpu"``
     checks scattered through the pipeline.
     """
-    if provider_name in ("TensorRT", "TensorRT-Engine", "CUDA"):
+    if provider_name in ("TensorRT", "TensorRT-Engine", "TensorRT-RTX", "CUDA"):
         return f"cuda:{gpu_id}", "cuda"
     if provider_name == "CoreML":
         # Torch stays on CPU even though MPS exists. The inference path binds
