@@ -1,12 +1,14 @@
 ### 1.0.32
 
 - New "tensorRT-RTX" provider in Settings tab. Findings by the user @UnloadingVirus in Fusion's discord that the RTX implementation
-  can be used for better performance where used to implement it on Viso-Lite. TensorRT-RTX seems to be SUPER faster to create the 
+  can be used for better performance were used to implement it on Viso-Lite. TensorRT-RTX seems to be SUPER faster to create the 
   cache unlike tensorRT-Engines, and models converted to FP16 can lower VRAM use by at least 30%!!!
   You will find a new “Convert ONNX to FP16” in Update / Maintenance on the launcher. I highly recommend you running the conversion.
   All original FP32 models are saved in a folder named "fp32-backup" inside the model_assets folder.
   THIS IS STILL IN TESTING BUT WORKING. 
   Check [THIS](https://github.com/gortk/VisoMaster-Lite/blob/Docu/Convert_to_FP16.md) to know how to convert to FP16 from the app.
+- Fixed segments regression: the app froze when using a recording segment (was waiting for a removed option that never replied)
+
 
 ### 1.0.31
 

@@ -3303,7 +3303,6 @@ class VideoProcessor(QObject):
             self._cleanup_temp_dir()
 
             if concatenation_successful:
-                self._auto_save_workspace_for_output(final_file_path)
                 common_widget_actions.create_and_show_toast_message(
                     self.main_window,
                     "Video Saved",
