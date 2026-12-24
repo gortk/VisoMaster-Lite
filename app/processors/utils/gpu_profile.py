@@ -33,6 +33,7 @@ perf = time.perf_counter
 _lock = threading.Lock()
 _tls = threading.local()
 _acc: dict = {}
+_models: dict = {}  # model label -> [calls, seconds]
 _frames = 0
 _frame_total = 0.0
 _frame_ort = 0.0
@@ -46,7 +47,14 @@ def add(name: str, seconds: float) -> None:
         _acc[name] = _acc.get(name, 0.0) + seconds
 
 
-def ort_call(pre: float, gate: float, lock: float, run: float, post: float) -> None:
+def ort_call(
+    pre: float,
+    gate: float,
+    lock: float,
+    run: float,
+    post: float,
+    session: object = None,
+) -> None:
     """Record one run_ort_with_iobinding call (all arguments in seconds)."""
     global _ort_calls
     total = pre + gate + lock + run + post
@@ -61,6 +69,15 @@ def ort_call(pre: float, gate: float, lock: float, run: float, post: float) -> N
         ):
             _acc[k] = _acc.get(k, 0.0) + v
         _ort_calls += 1
+        if session is not None:
+            # File name shows the precision, provider where it really runs.
+            path = getattr(session, "_model_path", None) or "?"
+            provider = session.get_providers()[0].replace("ExecutionProvider", "")
+            entry = _models.setdefault(
+                f"{os.path.basename(path)} [{provider}]", [0, 0.0]
+            )
+            entry[0] += 1
+            entry[1] += run + post
 
 
 def frame_begin() -> None:
@@ -92,6 +109,14 @@ def frame_end(total_seconds: float) -> None:
                 f"download {_acc.get('download', 0.0) / n * 1000.0:.1f} ms | "
                 f"{_ort_calls / n:.1f} ORT calls/frame"
             )
+            for label, (calls, secs) in sorted(
+                _models.items(), key=lambda kv: -kv[1][1]
+            ):
+                line += (
+                    f"\n[PROFILE]   {secs / n * 1000.0:7.1f} ms/frame  "
+                    f"{secs / calls * 1000.0:7.1f} ms/call  {label}"
+                )
+            _models.clear()
             _acc.clear()
             _frames = 0
             _frame_total = 0.0

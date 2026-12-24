@@ -1,3 +1,8 @@
+### 1.0.33
+
+- Fixed Alphaface model not loading in FP16 despite being converted. This caused slowdowns when using tensor-RTX.
+  Now speed matches tensorRT-engines.
+
 ### 1.0.32
 
 - New "tensorRT-RTX" provider in Settings tab. Findings by the user @UnloadingVirus in Fusion's discord that the RTX implementation

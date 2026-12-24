@@ -196,7 +196,7 @@ class FunctionWorker:
 
         # Recorded after both locks are released so profiling never lengthens lock hold time.
         if prof:
-            _gp.ort_call(t1 - t0, t2 - t1, t3 - t2, t4 - t3, t5 - t4)
+            _gp.ort_call(t1 - t0, t2 - t1, t3 - t2, t4 - t3, t5 - t4, session)
 
     # --- Models Unloaders ---
 

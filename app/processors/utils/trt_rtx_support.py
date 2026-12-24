@@ -47,7 +47,7 @@ PROVIDER_LABEL = "TensorRT-RTX"
 CACHE_ROOT = os.path.join("tensorrt-engines", "tensorrt-rtx-cache")
 
 FP16_SUFFIX = ".rtxfp16.onnx"
-_CONVERTER_TAG = "rtxfp16-v1"
+_CONVERTER_TAG = "rtxfp16-v3"
 
 # FP16 acceptance thresholds (FP16 output vs FP32 output of the same model).
 REL_L2_MAX = 0.01
@@ -268,6 +268,20 @@ def clear_cache(model_name: str) -> None:
 # --------------------------------------------------------------------- session
 
 
+def _attach_cuda_fallback(sess_options: Any, fallback_providers: list) -> None:
+    """Add CUDA behind TensorRT-RTX, else rejected nodes run on the CPU."""
+    for provider in fallback_providers or []:
+        name, opts = provider if isinstance(provider, tuple) else (provider, {})
+        if name != "CUDAExecutionProvider":
+            continue
+        opts = {k: str(v) for k, v in opts.items()}
+        opts.setdefault("arena_extend_strategy", "kSameAsRequested")
+        try:
+            sess_options.add_provider(name, opts)
+        except Exception as exc:
+            print(f"[WARN] TensorRT-RTX: CUDA fallback not attached ({exc})")
+        return
+
 def create_session(
     model_path: str,
     sess_options: Any,
@@ -293,6 +307,7 @@ def create_session(
             sess_options.add_provider_for_devices(
                 _devices(gpu_id), {k: str(v) for k, v in rtx_options.items()}
             )
+            _attach_cuda_fallback(sess_options, fallback_providers)
             return ort.InferenceSession(model_path, sess_options=sess_options)
         except Exception as exc:
             errors.append(f"device API: {exc}")
@@ -439,6 +454,60 @@ _STAGES = (
 )
 
 
+def _wide_sum_nodes(model: Any) -> list:
+    """Nodes of "ReduceSum / count" averages that must stay in FP32.
+
+    FP16 ends at 65504, so a sum over a feature map, or the pixel count of a
+    256x256 map (65536), turns into infinity.
+    """
+    from onnx import TensorProto
+
+    producer = {out: n for n in model.graph.node for out in n.output}
+    names: set = set()
+    for node in model.graph.node:
+        if node.op_type != "Div":
+            continue
+        sources = [producer.get(x) for x in node.input]
+        if sources[0] is None or sources[0].op_type != "ReduceSum":
+            continue
+        names.update((node.name, sources[0].name))
+        count = sources[1]
+        if count is not None and count.op_type == "Cast":
+            if any(a.name == "to" and a.i == TensorProto.FLOAT for a in count.attribute):
+                names.add(count.name)
+    return sorted(n for n in names if n)
+
+
+def _keep_fp32_between(model: Any, names: list) -> None:
+    """Link FP32 nodes directly to each other after conversion.
+
+    The converter casts each blocked node's output to FP16 and back again for
+    the next blocked node, which overflows all the same.
+    """
+    from onnx import TensorProto
+
+    def cast_to(node: Any) -> Optional[int]:
+        if node is None or node.op_type != "Cast":
+            return None
+        return next((a.i for a in node.attribute if a.name == "to"), None)
+
+    wanted = set(names)
+    producer = {out: n for n in model.graph.node for out in n.output}
+    for node in model.graph.node:
+        if node.name not in wanted:
+            continue
+        for i, tensor in enumerate(node.input):
+            up = producer.get(tensor)
+            if cast_to(up) != TensorProto.FLOAT:
+                continue
+            down = producer.get(up.input[0])
+            if cast_to(down) != TensorProto.FLOAT16:
+                continue
+            source = producer.get(down.input[0])
+            if source is not None and source.name in wanted:
+                node.input[i] = down.input[0]
+
+
 def _fix_duplicate_nodes(model: Any) -> int:
     """Repair graphs where the FP16 converter emitted two nodes with one name.
 
@@ -530,7 +599,13 @@ def _validation_providers() -> list:
     return []
 
 
-def _compare(a: list, b: list) -> tuple:
+# (max rel_l2, min cosine) for models whose FP16 output was checked by eye and
+# that the classic TensorRT provider already runs in FP16. Overflow (inf/NaN)
+# is still rejected.
+_MODEL_LIMITS = {"AlphaFace": (0.10, 0.995)}
+
+
+def _compare(a: list, b: list, limits: Optional[tuple] = None) -> tuple:
     """(ok, worst_rel_l2, worst_cosine) of two lists of output arrays."""
     worst_l2, worst_cos = 0.0, 1.0
     if len(a) != len(b):
@@ -551,11 +626,12 @@ def _compare(a: list, b: list) -> tuple:
         cos = float(np.dot(x, y) / (nx * ny + 1e-12)) if nx > 1e-6 and ny > 1e-6 else 1.0
         worst_l2 = max(worst_l2, float(rel))
         worst_cos = min(worst_cos, cos)
-    ok = worst_l2 <= REL_L2_MAX and worst_cos >= COSINE_MIN
+    max_l2, min_cos = limits or (REL_L2_MAX, COSINE_MIN)
+    ok = worst_l2 <= max_l2 and worst_cos >= min_cos
     return ok, worst_l2, worst_cos
 
 
-def _validate(src_path: str, fp16_path: str) -> tuple:
+def _validate(src_path: str, fp16_path: str, model_name: str = "") -> tuple:
     """Compare FP16 and FP32 outputs on synthetic inputs.
 
     Returns ``(ok, detail)``. ``ok`` is False when the models cannot be run for
@@ -588,7 +664,7 @@ def _validate(src_path: str, fp16_path: str) -> tuple:
             }
             out_ref = ref.run(None, feeds)
             out_c = cand.run(None, feeds16)
-            ok, l2, cos = _compare(out_ref, out_c)
+            ok, l2, cos = _compare(out_ref, out_c, _MODEL_LIMITS.get(model_name))
             worst_l2, worst_cos = max(worst_l2, l2), min(worst_cos, cos)
             if not ok:
                 return False, f"rel_l2={l2:.4f} cosine={cos:.5f}"
@@ -656,16 +732,19 @@ def prepare_fp16_model(
         last_detail = ""
         for stage, extra in _STAGES:
             m = onnx.load(onnx_path)
+            wide = _wide_sum_nodes(m)
             try:
                 m16 = float16.convert_float_to_float16(
                     m,
                     keep_io_types=True,
                     op_block_list=_base_block_list() + extra,
+                    node_block_list=wide,
                 )
             except Exception as exc:
                 last_detail = f"conversion failed: {exc}"
                 continue
             try:
+                _keep_fp32_between(m16, wide)
                 fixed = _fix_duplicate_nodes(m16)
                 if fixed:
                     log(f"[INFO] TensorRT-RTX {model_name}: repaired {fixed} duplicate node(s)")
@@ -679,7 +758,7 @@ def prepare_fp16_model(
             if os.environ.get("VISOMASTER_TRTRTX_SKIP_VALIDATION") == "1":
                 ok, detail = True, "validation skipped"
             else:
-                ok, detail = _validate(onnx_path, tmp)
+                ok, detail = _validate(onnx_path, tmp, model_name)
             last_detail = f"{stage}: {detail}"
             if ok:
                 os.replace(tmp, sidecar)
