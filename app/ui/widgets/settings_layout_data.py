@@ -933,7 +933,7 @@ SETTINGS_LAYOUT_DATA: Any = {
             "default": False,
             "parentToggle": "AutoLoadTargetFolderToggle",
             "requiredToggleValue": True,
-            "help": "When auto-loading the Target Videos folder, also watch and import files from subfolders.",
+            "help": "When auto-loading the Target List folder, also watch and import files from subfolders.",
             "exec_function": control_actions.handle_auto_load_target_folder_toggle,
             "exec_function_args": [],
         },

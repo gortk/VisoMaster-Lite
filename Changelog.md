@@ -1,3 +1,13 @@
+### 1.0.34
+
+- Now tensor-RTX / FP16 is the default provider if your hardware supports it, out of the box. No need to convert models to FP16 manually
+  anymore since the app now defaults to them, converting them automatically. I haven't seen a notable decrease in quality and the cache generation
+  speed and VRAM usage cuts are more than enough to justify them being default. If your hardware does not support tensor-RTX, you get the usual
+  "select your provider" on first start.
+- Fixed an eternal progress bar appearing on the target list pane on new installations when the user did not set a target path yet.
+- Fixed a better first-start layout. Before the app would make a huge preview (main window) but super small left options pane.
+- Now "Target videos" pane is named "Target List"
+
 ### 1.0.33
 
 - Fixed Alphaface model not loading in FP16 despite being converted. This caused slowdowns when using tensor-RTX.

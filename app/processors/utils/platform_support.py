@@ -117,9 +117,37 @@ def available_execution_providers() -> list:
     return providers
 
 
+_RTX_WARNED = False
+
+
+def _tensorrt_rtx_registers() -> bool:
+    """True when the TensorRT-RTX plugin really loads, not just looks present.
+
+    ``has_tensorrt_rtx`` loads no DLL, so it cannot see e.g. a driver that is too
+    old for the wheel. A default must not point at a provider that fails to start.
+    """
+    global _RTX_WARNED
+    try:
+        from app.processors.utils import trt_rtx_support
+
+        trt_rtx_support.ensure_registered()
+        return True
+    except Exception as exc:
+        if not _RTX_WARNED:
+            _RTX_WARNED = True
+            print(f"[WARN] TensorRT-RTX cannot be the default provider: {exc}")
+        return False
+
+
 def default_execution_provider() -> str:
-    """The provider to select when the user has not chosen one."""
-    return available_execution_providers()[0]
+    """The provider to select when the user has not chosen one.
+
+    TensorRT-RTX wherever it works, otherwise the best of the remaining ones.
+    """
+    available = available_execution_providers()
+    if "TensorRT-RTX" in available and _tensorrt_rtx_registers():
+        return "TensorRT-RTX"
+    return next(p for p in available if p != "TensorRT-RTX")
 
 
 def torch_device_for_provider(provider_name: str, gpu_id: int = 0) -> tuple:

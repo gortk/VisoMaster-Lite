@@ -994,6 +994,19 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         self._pump_splash()
         self.initialize_widgets()
         self._pump_splash()
+        # On a first launch (no saved workspace) give the right pane more room.
+        # Applied on first show, once the window has its real size.
+        self._apply_default_dock_sizes_on_show = not self.last_workspace_path.is_file()
+        if not self.last_workspace_path.is_file():
+            # Fresh start: no workspace will apply the theme, so do it here.
+            # Otherwise Qt falls back to its default (system) accent colour
+            # instead of the theme's #5b4bd6 accent.
+            try:
+                control_actions.change_theme(
+                    self, self.control.get("ThemeSelection") or "True-Dark"
+                )
+            except Exception as e:
+                print(f"[WARN] Could not apply default theme: {e}")
         self.load_last_workspace()
         self.extension_manager = ExtensionManager(self)
         self.extension_manager.install_menu()
@@ -1003,6 +1016,33 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         """Let the splash repaint between the slow start-up stages."""
         if getattr(self, "_loading_splash", None) is not None:
             QtWidgets.QApplication.processEvents()
+
+    def showEvent(self, event: QtGui.QShowEvent):
+        super().showEvent(event)
+        if getattr(self, "_apply_default_dock_sizes_on_show", False):
+            self._apply_default_dock_sizes_on_show = False
+            QtCore.QTimer.singleShot(0, self._apply_default_dock_sizes)
+
+    def _apply_default_dock_sizes(self) -> None:
+        """First-launch layout: wider right (Parameters) pane, smaller preview.
+
+        Only sets initial sizes; every dock stays freely resizable by the user.
+        """
+        try:
+            dock = self.controlOptionsDockWidget
+            if dock.isHidden() or dock.isFloating():
+                return
+            total = self.width()
+            right = int(total * 0.36)
+            # Keep a usable preview: never let the preview drop below ~30%.
+            left_w = 0
+            for left_dock in (self.input_Target_DockWidget, self.input_Faces_DockWidget):
+                if not left_dock.isHidden() and not left_dock.isFloating():
+                    left_w = max(left_w, left_dock.width())
+            right = min(right, max(total - left_w - int(total * 0.30), dock.minimumSizeHint().width()))
+            self.resizeDocks([dock], [right], QtCore.Qt.Orientation.Horizontal)
+        except Exception as e:
+            print(f"[WARN] Could not apply default dock sizes: {e}")
 
     def resizeEvent(self, event: QtGui.QResizeEvent):
         super().resizeEvent(event)
@@ -1312,6 +1352,10 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
                         "[INFO] User declined to load last workspace; "
                         "it will not be overwritten on close."
                     )
+        elif platform_support.default_execution_provider() == "TensorRT-RTX":
+            # New install on a supported GPU: nothing to ask.
+            self.control["ProvidersPrioritySelection"] = "TensorRT-RTX"
+            print("[INFO] First launch: using TensorRT-RTX with FP16 models.")
         else:
             options = platform_support.available_execution_providers()
             default_index = options.index(platform_support.default_execution_provider())
@@ -1319,6 +1363,14 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
                 "No previous workspace found.\n\n"
                 "Please select your preferred execution provider."
             )
+            blocker = (
+                platform_support.tensorrt_rtx_blocker()
+                if platform_support.has_cuda()
+                else None
+            )
+            if blocker:
+                print(f"[WARN] First launch: TensorRT-RTX not selected: {blocker}")
+                prompt += f"\n\nTensorRT-RTX is not being used because:\n{blocker}\n"
             if any(o.startswith("TensorRT") for o in options):
                 prompt += (
                     "\n(Select 'CUDA' or 'CPU' to avoid generating TensorRT "

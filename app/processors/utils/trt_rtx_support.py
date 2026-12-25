@@ -676,6 +676,14 @@ def _validate(src_path: str, fp16_path: str, model_name: str = "") -> tuple:
         gc.collect()
 
 
+def _is_out_of_memory(detail: str) -> bool:
+    text = detail.lower()
+    return any(
+        s in text
+        for s in ("out of memory", "outofmemory", "failed to allocate", "bad_alloc")
+    )
+
+
 def prepare_fp16_model(
     onnx_path: str,
     model_name: str = "",
@@ -730,6 +738,7 @@ def prepare_fp16_model(
         from onnxruntime.transformers import float16
 
         last_detail = ""
+        out_of_memory = False
         for stage, extra in _STAGES:
             m = onnx.load(onnx_path)
             wide = _wide_sum_nodes(m)
@@ -760,6 +769,7 @@ def prepare_fp16_model(
             else:
                 ok, detail = _validate(onnx_path, tmp, model_name)
             last_detail = f"{stage}: {detail}"
+            out_of_memory |= not ok and _is_out_of_memory(detail)
             if ok:
                 os.replace(tmp, sidecar)
                 meta["stage"] = stage
@@ -769,6 +779,10 @@ def prepare_fp16_model(
                 os.remove(tmp)
             except OSError:
                 pass
+        if out_of_memory:
+            # Says nothing about the model: do not store a verdict, try again.
+            log(f"[WARN] TensorRT-RTX {model_name}: not enough VRAM to check FP16; using FP32 for now.")
+            return onnx_path
         if os.path.exists(sidecar):
             try:
                 os.remove(sidecar)

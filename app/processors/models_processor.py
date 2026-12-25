@@ -282,7 +282,9 @@ class ModelsProcessor(QtCore.QObject):
 
         self._models_loading: set = set()
         # True while the "TensorRT-RTX" provider is selected (see trt_rtx_support).
-        self.use_trt_rtx: bool = False
+        # Must match the default: change_execution_provider() does nothing when
+        # the requested provider is already the current one.
+        self.use_trt_rtx: bool = self.provider_name == "TensorRT-RTX"
         self.providers: list = self._default_providers()
         self.syncvec = torch.empty((1, 1), dtype=torch.float32, device=self.device)
         self.nThreads = 1
@@ -1697,7 +1699,9 @@ class ModelsProcessor(QtCore.QObject):
                     ("CUDAExecutionProvider", {"device_id": self.gpu_id}),
                     ("CPUExecutionProvider"),
                 ]
-            case "CUDA":
+            # TensorRT-RTX is attached per session (see use_trt_rtx); CUDA/CPU
+            # take the nodes it cannot.
+            case "TensorRT-RTX" | "CUDA":
                 return [
                     ("CUDAExecutionProvider", {"device_id": self.gpu_id}),
                     ("CPUExecutionProvider"),
