@@ -639,8 +639,59 @@ class FrameWorker(threading.Thread):
             return None
 
         offsets = self._analyse_auto_kps(img, bbox, kps_5, kps_203, control)
+        offsets = self._stabilise_auto_kps(face_id, offsets, control)
         self._publish_auto_kps(face_id, offsets)
         return offsets
+
+    # --- Automatic Keypoints Scale: temporal stabilisation -------------------------
+    # The raw per-frame fit is noisy (mouth corners move while speaking, the 203-point
+    # reference can briefly disagree with the detector) and, when the analysis failed,
+    # the correction used to snap to zero for that frame. Both show up as the face
+    # changing size from one frame to the next. A short causal median over the last
+    # few frames rejects single-frame outliers and bridges failed frames.
+    _AUTO_KPS_WINDOW = 5  # current frame + previous frames considered
+    _AUTO_KPS_MIN_SAMPLES = 3  # samples needed before the median is used
+    _AUTO_KPS_MAX_GAP = 8  # a larger jump in frame number (seek/rewind) resets
+    _auto_kps_hist: dict[str, dict[int, tuple[float, float, float]]] = {}
+    _auto_kps_lock = threading.Lock()
+
+    def _stabilise_auto_kps(
+        self,
+        face_id: Any,
+        raw: tuple[float, float, float] | None,
+        control: dict[str, Any],
+    ) -> tuple[float, float, float] | None:
+        # Single-frame previews have no neighbours, and VR180 processes two crops per
+        # frame under the same face id: keep the plain per-frame behaviour there.
+        if self.is_single_frame or control.get("VR180ModeEnableToggle", False):
+            return raw
+
+        frame = int(self.frame_number)
+        key = str(face_id)
+        window = self._AUTO_KPS_WINDOW
+        with self._auto_kps_lock:
+            hist = self._auto_kps_hist.setdefault(key, {})
+            if hist and (
+                frame > max(hist) + self._AUTO_KPS_MAX_GAP
+                or frame < max(hist) - self._AUTO_KPS_MAX_GAP
+            ):
+                hist.clear()  # seek, rewind or new clip: start fresh
+            if raw is not None:
+                hist[frame] = raw
+            for old_frame in [f for f in hist if f < max(hist) - 4 * window]:
+                del hist[old_frame]
+            samples = [
+                hist[f] for f in range(frame - window + 1, frame + 1) if f in hist
+            ]
+
+        if not samples:
+            return raw
+        arr = np.asarray(samples, dtype=np.float64)
+        if len(samples) >= self._AUTO_KPS_MIN_SAMPLES:
+            out = np.median(arr, axis=0)
+        else:
+            out = arr.mean(axis=0)
+        return float(out[0]), float(out[1]), float(out[2])
 
     def _publish_auto_kps(
         self, face_id: Any, offsets: tuple[float, float, float] | None

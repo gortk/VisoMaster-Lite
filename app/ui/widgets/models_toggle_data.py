@@ -108,6 +108,7 @@ MODELS_TOGGLE_MAP: Dict[str, List[ToggleDef]] = {
     "RD64ClipText": [ToggleDef("ClipEnableToggle", ToggleScope.PER_FACE)],
     "FaceParser": [
         ToggleDef("FaceParserEnableToggle", ToggleScope.PER_FACE),
+        ToggleDef("HairCleanupEnableToggle", ToggleScope.PER_FACE),
         ToggleDef("RestoreEyesEnableToggle", ToggleScope.PER_FACE),
         ToggleDef("RestoreMouthEnableToggle", ToggleScope.PER_FACE),
         ToggleDef("MouthParserStretchToggle", ToggleScope.PER_FACE),

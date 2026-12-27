@@ -1,3 +1,13 @@
+### 1.0.35
+
+- Fixed some bugs in the mouth expression restorer.
+- Fixed some bugs on the issue scanner.
+- Some changes to the automatic keypoints scale.
+- NEW: "Remove Forehead Hair" option is on the "Masks" quadrant. It costs ~100MB of VRAM. This is a fixed version of 
+  the "hair matting" option that was in Viso-Fusion. The advantage of this is being able to remove hair that goes below
+  the line of the eyebrows, so you couldn't remove it with the border masks unless you also delete the eyebrows too.
+  Impact on recording speed is very small and as said its 100MB on VRAM so its very small too.
+  
 ### 1.0.34
 
 - Now tensor-RTX / FP16 is the default provider if your hardware supports it, out of the box. No need to convert models to FP16 manually

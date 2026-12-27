@@ -493,11 +493,27 @@ class IssueScanner:
     def _build_issue_scan_target_embedding(
         self, target_face: Any, recognition_model: str, similarity_type: str
     ) -> numpy.ndarray:
-        """Extracts the high-dimensional feature vector (embedding) for a UI target face using TensorRT/CUDA."""
+        """Returns the embedding of a UI target face.
+
+        Uses the embedding the app itself matches against during playback/render
+        (stored when the face was added from real detection keypoints). Rebuilding
+        it from the small UI crop gives a slightly different vector, which lowers
+        the similarity and flags frames that are swapped fine.
+        """
+        get_embedding = getattr(target_face, "get_embedding", None)
+        if callable(get_embedding):
+            try:
+                stored = get_embedding(recognition_model)
+                if isinstance(stored, numpy.ndarray) and stored.size > 0:
+                    return stored
+            except Exception as e:
+                print(f"[WARN] Issue scan: could not get stored target embedding: {e}")
+
         cropped_face = getattr(target_face, "cropped_face", None)
         if not isinstance(cropped_face, numpy.ndarray) or cropped_face.size == 0:
             return numpy.array([])
-        image = numpy.ascontiguousarray(cropped_face)
+        # cropped_face is stored as BGR; the recognition model expects RGB.
+        image = numpy.ascontiguousarray(cropped_face[..., ::-1])
         image_uint8 = (
             image if image.dtype == numpy.uint8 else image.astype("uint8", copy=False)
         )

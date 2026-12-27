@@ -1424,7 +1424,6 @@ COMMON_LAYOUT_DATA: Any = {
             "step": 0.01,
             "parentToggle": "AutoMouthExpressionEnableToggle",
             "requiredToggleValue": True,
-            "enable_refresh_frame": False,
             "help": (
                 "Sets how wide the mouth must open to activate the auto-mouth feature.\n"
                 "The opening ratio is calculated as the vertical gap divided by the horizontal span of the mouth.\n"
@@ -1443,7 +1442,6 @@ COMMON_LAYOUT_DATA: Any = {
             "step": 0.01,
             "parentToggle": "AutoMouthExpressionEnableToggle",
             "requiredToggleValue": True,
-            "enable_refresh_frame": False,
             "help": (
                 "Controls how smoothly mouth detection responds to changes in detection confidence.\n"
                 "Lower values apply more smoothing, reducing rapid fluctuations but making the response slower.\n"
@@ -1461,7 +1459,6 @@ COMMON_LAYOUT_DATA: Any = {
             "step": 0.01,
             "parentToggle": "AutoMouthExpressionEnableToggle",
             "requiredToggleValue": True,
-            "enable_refresh_frame": False,
             "help": (
                 "Sets the base strength of mouth expressions when auto-mouth is active.\n"
                 "The actual strength increases proportionally as the detected mouth opening exceeds the activation threshold.\n"
@@ -1526,7 +1523,6 @@ COMMON_LAYOUT_DATA: Any = {
             "step": 1,
             "parentToggle": "AutoMouthExpressionEnableToggle",
             "requiredToggleValue": True,
-            "enable_refresh_frame": False,
             "help": (
                 "Controls how much the inner-mouth mask expands around the mouth.\n"
                 "Higher values cover a larger area; lower values keep the mask tighter.\n"
@@ -1542,7 +1538,6 @@ COMMON_LAYOUT_DATA: Any = {
             "step": 1,
             "parentToggle": "AutoMouthExpressionEnableToggle",
             "requiredToggleValue": True,
-            "enable_refresh_frame": False,
             "help": (
                 "Controls how much the upper-lip mask expands around the upper lip.\n"
                 "Higher values cover a larger area; lower values keep the mask tighter.\n"
@@ -1558,7 +1553,6 @@ COMMON_LAYOUT_DATA: Any = {
             "step": 1,
             "parentToggle": "AutoMouthExpressionEnableToggle",
             "requiredToggleValue": True,
-            "enable_refresh_frame": False,
             "help": (
                 "Controls how much the lower-lip mask expands around the lower lip.\n"
                 "Higher values cover a larger area; lower values keep the mask tighter."

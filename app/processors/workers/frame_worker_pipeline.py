@@ -14,6 +14,7 @@ import kornia.geometry.transform as kgm
 
 from app.processors.utils import auto_sharpness
 from app.processors.utils import eye_symmetry
+from app.processors.utils import hair_cleanup
 from app.processors.utils import iris_color
 from app.processors.utils import faceutil
 from app.processors.utils import platform_support
@@ -1007,7 +1008,13 @@ class PipelineProcessor:
 
         _mouth_val = int(params.get("AutoMouthMouthParserSlider", 1))
         _upper_val = int(params.get("AutoMouthUpperLipParserSlider", 3))
-        _lower_val = int(params.get("AutoMouthLowerLipParserSlider", 17))
+        _lower_val = int(params.get("AutoMouthLowerLipParserSlider", 8))
+        if _restore_mode == "Expression Restorer":
+            # The lip masks would paste the original lips over the area the
+            # LivePortrait lip motion edits, hiding the restorer's effect.
+            # Keep only the inner-mouth mask in this mode.
+            _upper_val = 0
+            _lower_val = 0
         if _mouth_val > 0 or _upper_val > 0 or _lower_val > 0 or _exclude_upper_teeth:
             _p["FaceParserEnableToggle"] = True
         _p["MouthParserSlider"] = _mouth_val
@@ -2649,6 +2656,7 @@ class PipelineProcessor:
                 kps_5=kps_5,
             )
 
+        swap = self._apply_hair_cleanup(swap, original_face_512, parameters)
         swap = self._apply_eye_symmetry(swap, kps_5, tform, parameters)
         swap = self._apply_iris_color(swap, kps_5, tform, parameters)
 
@@ -3372,6 +3380,45 @@ class PipelineProcessor:
             if not getattr(self, "_eye_symmetry_warned", False):
                 self._eye_symmetry_warned = True
                 print(f"[WARN] Eye Symmetry Fix failed: {e}")
+            return swap
+
+    def _apply_hair_cleanup(
+        self,
+        swap: torch.Tensor,
+        original_face_512: torch.Tensor,
+        parameters: Any,
+    ) -> torch.Tensor:
+        """Remove Forehead Hair on the final 512 px donor face (see ``hair_cleanup``)."""
+        if not parameters.get("HairCleanupEnableToggle", False):
+            return swap
+        strength = float(parameters.get("HairCleanupStrengthSlider", 56)) / 100.0
+        shade = float(parameters.get("HairCleanupShadeSlider", 50)) / 100.0
+        if (strength <= 0.0 and shade <= 0.0) or swap.shape[-2:] != (512, 512):
+            return swap
+        try:
+            face_masks = self.worker.function_worker
+            labels_swap = face_masks.get_faceparser_labels(swap.clamp(0, 255))
+            labels_orig = face_masks.get_faceparser_labels(original_face_512)
+            return hair_cleanup.remove_forehead_hair(
+                swap,
+                original_face_512,
+                labels_swap,
+                labels_orig,
+                fill_mode=parameters.get(
+                    "HairCleanupFillSelection", hair_cleanup.FILL_SKIN
+                ),
+                sensitivity=float(parameters.get("HairCleanupSensitivitySlider", 50))
+                / 100.0,
+                expand=int(parameters.get("HairCleanupExpandSlider", 15)),
+                reach=int(parameters.get("HairCleanupReachSlider", 10)),
+                strength=strength,
+                blend=int(parameters.get("HairCleanupBlendSlider", 20)),
+                shade=shade,
+            )
+        except Exception as e:  # never let this optional effect break the swap
+            if not getattr(self, "_hair_cleanup_warned", False):
+                self._hair_cleanup_warned = True
+                print(f"[WARN] Remove Forehead Hair failed: {e}")
             return swap
 
     def _apply_iris_color(

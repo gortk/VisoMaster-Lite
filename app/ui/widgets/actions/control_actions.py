@@ -387,6 +387,7 @@ def handle_face_mask_state_change(
         "OccluderEnableToggle": "Occluder",
         "DFLXSegEnableToggle": "XSeg",
         "FaceParserEnableToggle": "FaceParser",
+        "HairCleanupEnableToggle": "FaceParser",
     }
     model_to_change = model_map.get(control_name)
     if not model_to_change:

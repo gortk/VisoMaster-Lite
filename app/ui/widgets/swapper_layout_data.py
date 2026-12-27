@@ -597,6 +597,114 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
                 "0 disables this check."
             ),
         },
+        "HairCleanupEnableToggle": {
+            "level": 1,
+            "label": "Remove Forehead Hair",
+            "default": False,
+            "help": (
+                "Erases donor hair left on the forehead and temples, down to the \n"
+                "sides of the eyebrows. Eyebrows, eyes, glasses and ears are kept, \n"
+                "and your target's own hair stays visible."
+            ),
+            "exec_function": control_actions.handle_face_mask_state_change,
+            "exec_function_args": ["HairCleanupEnableToggle"],
+        },
+        "HairCleanupFillSelection": {
+            "level": 2,
+            "label": "Fill With",
+            "options": ["Donor Skin", "Original Face"],
+            "default": "Donor Skin",
+            "parentToggle": "HairCleanupEnableToggle",
+            "requiredToggleValue": True,
+            "help": (
+                "Donor Skin: fills with the surrounding skin of the swapped face.\n"
+                "Original Face: shows the original frame's pixels instead."
+            ),
+        },
+        "HairCleanupSensitivitySlider": {
+            "level": 2,
+            "label": "Strand Sensitivity",
+            "min_value": "0",
+            "max_value": "100",
+            "default": "50",
+            "step": 1,
+            "parentToggle": "HairCleanupEnableToggle",
+            "requiredToggleValue": True,
+            "help": (
+                "Higher catches fainter strands. Too high also smooths away \n"
+                "shadows, moles or wrinkles on the forehead."
+            ),
+        },
+        "HairCleanupExpandSlider": {
+            "level": 2,
+            "label": "Expand",
+            "min_value": "0",
+            "max_value": "60",
+            "default": "15",
+            "step": 1,
+            "parentToggle": "HairCleanupEnableToggle",
+            "requiredToggleValue": True,
+            "help": (
+                "Grows the erased area around the detected hair, in pixels. \n"
+                "Raise it if a dark outline remains."
+            ),
+        },
+        "HairCleanupBlendSlider": {
+            "level": 2,
+            "label": "Edge Blend",
+            "min_value": "0",
+            "max_value": "60",
+            "default": "20",
+            "step": 1,
+            "parentToggle": "HairCleanupEnableToggle",
+            "requiredToggleValue": True,
+            "help": (
+                "Blurs the border of the cleanup mask for a seamless transition \n"
+                "into the face. Higher gives a wider, softer fade."
+            ),
+        },
+        "HairCleanupShadeSlider": {
+            "level": 2,
+            "label": "Shade Removal",
+            "min_value": "0",
+            "max_value": "100",
+            "default": "50",
+            "step": 1,
+            "parentToggle": "HairCleanupEnableToggle",
+            "requiredToggleValue": True,
+            "help": (
+                "Lifts unnatural dark shades and shadows on the forehead and \n"
+                "temples while keeping the skin texture. Works independently of \n"
+                "Strength. Lower it if the face loses depth."
+            ),
+        },
+        "HairCleanupReachSlider": {
+            "level": 2,
+            "label": "Side Reach",
+            "min_value": "-20",
+            "max_value": "60",
+            "default": "10",
+            "step": 1,
+            "parentToggle": "HairCleanupEnableToggle",
+            "requiredToggleValue": True,
+            "help": (
+                "How far down the temples are cleaned, relative to the bottom \n"
+                "of the eyebrows. Higher reaches lower."
+            ),
+        },
+        "HairCleanupStrengthSlider": {
+            "level": 2,
+            "label": "Strength",
+            "min_value": "0",
+            "max_value": "100",
+            "default": "56",
+            "step": 1,
+            "parentToggle": "HairCleanupEnableToggle",
+            "requiredToggleValue": True,
+            "help": (
+                "Opacity of the cleanup."
+            ),
+        },
     },
     "Original Face": {
         "MouthParserStretchToggle": {
