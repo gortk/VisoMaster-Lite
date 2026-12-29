@@ -24,6 +24,7 @@ from app.processors.models_data import (
     fp16_safe_models_list,
     models_list,
     recast_fp16_models,
+    recast_rtx_fp16_models,
     tensorrt_shape_infer_models,
 )
 from app.processors.utils import trt_rtx_support
@@ -31,7 +32,11 @@ from app.processors.utils import trt_rtx_support
 
 def main(argv: list) -> int:
     wanted = set(argv) if argv else None
-    names = list(dict.fromkeys(list(fp16_safe_models_list) + list(recast_fp16_models)))
+    names = list(
+        dict.fromkeys(
+            fp16_safe_models_list + recast_fp16_models + recast_rtx_fp16_models
+        )
+    )
     paths = {m["model_name"]: m["local_path"] for m in models_list}
     rows = []
     for name in names:

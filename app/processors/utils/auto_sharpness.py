@@ -46,6 +46,44 @@ SURROUND_WEIGHT = 0.5  # "bias toward" the surroundings, not a full match
 MAX_BLUR_DELTA_PX = 4.0
 _MIN_EDGE_PIXELS = 80
 
+# Safety limits of the automatic offset. The noise and blur measurements are only
+# reliable on native camera pixels, so they count less on upscaled faces and not at
+# all on palette media (GIF dithering looks like noise), and the target can never
+# drop far below the face's own score.
+_TRUST_FULL_UP_TO = 1.0  # face upscale factor with fully trusted measurements
+_TRUST_NONE_FROM = 2.0  # face upscale factor from which they are ignored
+_MAX_DROP = (0.15, 0.35)  # largest relative score drop (no trust, full trust)
+_MAX_OFFSET = (10.0, 40.0)  # largest negative slider value (no trust, full trust)
+
+
+def resolve_adjust(
+    lap: float,
+    edge: float,
+    lap_ratio: float,
+    edge_ratio: float,
+    blur_ratio: float,
+    upscale: float,
+    palette_media: bool = False,
+) -> float:
+    """Automatic "Adjust Sharpness" (slider units, always <= 0)."""
+    span = _TRUST_NONE_FROM - _TRUST_FULL_UP_TO
+    trust = float(np.clip((_TRUST_NONE_FROM - upscale) / span, 0.0, 1.0))
+    if palette_media:
+        trust = 0.0
+
+    def lerp(pair: tuple[float, float]) -> float:
+        return pair[0] + (pair[1] - pair[0]) * trust
+
+    face_score = 100.0 * combined_score(lap, edge)
+    target = 100.0 * combined_score(
+        lap * (1.0 - trust * (1.0 - lap_ratio)),
+        edge * (1.0 - trust * (1.0 - edge_ratio)),
+    )
+    # The surround bias stays partly active: soft media should still look soft.
+    target *= 1.0 - (1.0 - blur_ratio) * (0.5 + 0.5 * trust)
+    floor = -min(lerp(_MAX_DROP) * face_score * 10.0, lerp(_MAX_OFFSET))
+    return float(np.clip((target - face_score) * 10.0, floor, 0.0))
+
 
 def _gaussian_noise_blur(noise: np.ndarray, sigma: float) -> np.ndarray:
     """Gaussian blur renormalised to unit variance (as in the ISO noise simulation)."""

@@ -20,6 +20,7 @@ from app.processors.face_denoiser import FaceDenoiser
 from app.processors.face_detailer import FaceDetailer
 from app.processors.frame_edits import FrameEdits
 from app.processors.models_data import arcface_mapping_model_dict
+from app.processors.utils import grouped_launch
 from app.processors.utils import platform_support
 from app.processors.utils import gpu_profile as _gp
 
@@ -119,6 +120,8 @@ class FunctionWorker:
 
     @contextmanager
     def _ort_inference_gate(self, exclusive: bool) -> Iterator[None]:
+        if grouped_launch.ENABLED:
+            grouped_launch.ignore_recordings()
         if exclusive:
             with self._ort_gate_condition:
                 self._ort_gate_writers_waiting += 1
@@ -164,7 +167,11 @@ class FunctionWorker:
         elif self.mp.device_type != "cpu":
             self.mp.syncvec.cpu()
 
-        exclusive = self.mp.models.get("GFPGANv1.4") is session
+        # A CUDA-graph session has its own stream, so GFPGAN no longer runs alone.
+        exclusive = (
+            self.mp.models.get("GFPGANv1.4") is session
+            and getattr(session, "_vm_stream", None) is None
+        )
         run_options = self._ort_run_options(session)
         if prof:
             t1 = _gp.perf()

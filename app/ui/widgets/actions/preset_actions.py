@@ -6,6 +6,7 @@ from send2trash import send2trash
 
 from app.ui.widgets.actions import common_actions as common_widget_actions
 from app.helpers.miscellaneous import ParametersDict
+from app.helpers.atomic_write import atomic_open
 
 if TYPE_CHECKING:
     from app.ui.main_ui import MainWindow
@@ -218,9 +219,9 @@ def save_current_as_preset(main_window: "MainWindow"):
         control = main_window.control.copy()
         current_ctl = control
         # Save to file
-        with open(preset_path, "w") as f:
+        with atomic_open(preset_path, "w") as f:
             json.dump(current_params, f, indent=4)
-        with open(preset_path_ctl, "w") as c:
+        with atomic_open(preset_path_ctl, "w") as c:
             json.dump(current_ctl, c, indent=4)
         refresh_presets_list(main_window)
         common_widget_actions.create_and_show_toast_message(

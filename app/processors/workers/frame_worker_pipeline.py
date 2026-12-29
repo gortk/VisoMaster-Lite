@@ -2,7 +2,6 @@ import math
 from math import ceil
 from collections import OrderedDict
 from typing import TYPE_CHECKING, Any, cast
-import threading
 import numpy as np
 import skimage.transform as trans
 import torch
@@ -12,6 +11,7 @@ import kornia.enhance as ke
 import kornia.color as kc
 import kornia.geometry.transform as kgm
 
+from app.processors.utils import color_history
 from app.processors.utils import auto_sharpness
 from app.processors.utils import eye_symmetry
 from app.processors.utils import hair_cleanup
@@ -22,9 +22,6 @@ from app.processors.utils import platform_support
 if TYPE_CHECKING:
     from .frame_worker import FrameWorker
 
-_COLOR_EMA_LOCK = threading.Lock()
-_COLOR_STATS_EMA: OrderedDict[bytes, dict[str, torch.Tensor]] = OrderedDict()
-_COLOR_STATS_EMA_MAX: int = 32
 
 
 class PipelineProcessor:
@@ -900,6 +897,10 @@ class PipelineProcessor:
         from app.processors.mouth_action_detector import MouthActionDetector
 
         detector = MouthActionDetector.ensure_loaded_async(self.worker.main_window)
+        # The first frames arrive while the model is still loading: wait for it,
+        # so they are scored like all later ones.
+        if not detector.wait_until_loaded():
+            return None
         if not detector.available:
             if not getattr(self, "_mouth_action_detector_warned", False):
                 err = detector.load_error or "unknown error"
@@ -1028,6 +1029,11 @@ class PipelineProcessor:
         _user_enabled = params.get("FaceExpressionEnableBothToggle", False)
         _user_mode = params.get("FaceExpressionModeSelection", "Advanced")
         _user_region = str(params.get("FaceExpressionAnimationRegionSelection", "all"))
+
+        # Recast already drives the mouth. Keep it on open-mouth frames too:
+        # switching those frames to LivePortrait changes the face mid-clip.
+        if _user_enabled and _user_mode == "Recast":
+            return _p
 
         _p["FaceExpressionEnableBothToggle"] = True
         _p["FaceExpressionBeforeTypeSelection"] = "Beginning"
@@ -2236,38 +2242,18 @@ class PipelineProcessor:
                 float(parameters.get("AutoColorTemporalResetJumpSlider", 30)),
             )
 
-            _ema_key = valid_t_e.tobytes()
             _face_f = original_face_512.float()
             _curr_mean = _face_f.mean(dim=(1, 2), keepdim=True)
             _curr_std = torch.clamp(_face_f.std(dim=(1, 2), keepdim=True), min=2.0)
 
-            with _COLOR_EMA_LOCK:
-                if self.worker.frame_number == 0:
-                    _COLOR_STATS_EMA.clear()
-                _prev = _COLOR_STATS_EMA.get(_ema_key)
-                # Scene cut / seek / out-of-order frame: the stored stats no longer
-                # describe this frame, so restart from the current frame instead of
-                # dragging a stale reference across the image.
-                if _prev is not None and (
-                    (_prev["mean"] - _curr_mean).abs().max().item() > _reset_jump
-                    or _prev["mean"].device != _curr_mean.device
-                ):
-                    _prev = None
-                if _prev is not None:
-                    _COLOR_STATS_EMA.move_to_end(_ema_key)
-                    _ema_mean = _alpha * _curr_mean + (1.0 - _alpha) * _prev["mean"]
-                    _ema_std = _alpha * _curr_std + (1.0 - _alpha) * _prev["std"]
-                else:
-                    _ema_mean, _ema_std = _curr_mean, _curr_std
-                    if (
-                        _ema_key not in _COLOR_STATS_EMA
-                        and len(_COLOR_STATS_EMA) >= _COLOR_STATS_EMA_MAX
-                    ):
-                        _COLOR_STATS_EMA.popitem(last=False)
-                _COLOR_STATS_EMA[_ema_key] = {
-                    "mean": _ema_mean.detach(),
-                    "std": _ema_std.detach(),
-                }
+            _ema_mean, _ema_std = color_history.smoothed_stats(
+                (str(self.worker.video_processor.media_path), valid_t_e.tobytes()),
+                self.worker.frame_number,
+                _curr_mean,
+                _curr_std,
+                _alpha,
+                _reset_jump,
+            )
 
             # Bounded correction: the reference may only move a few levels and
             # change contrast a little, so highlights/shadows are never clipped.
@@ -3337,15 +3323,9 @@ class PipelineProcessor:
             if landmarks is None:
                 return swap
 
-            rgb = (
-                swap.detach()
-                .clamp(0, 255)
-                .to(torch.uint8)
-                .permute(1, 2, 0)
-                .contiguous()
-                .cpu()
-                .numpy()
-            )
+            rgb = platform_support.copy_to_cpu(
+                swap.clamp(0, 255).to(torch.uint8).permute(1, 2, 0)
+            ).numpy()
             result = eye_symmetry.symmetrize_eyes(
                 rgb,
                 landmarks,
@@ -3451,15 +3431,9 @@ class PipelineProcessor:
             if landmarks is None:
                 return swap
 
-            rgb = (
-                swap.detach()
-                .clamp(0, 255)
-                .to(torch.uint8)
-                .permute(1, 2, 0)
-                .contiguous()
-                .cpu()
-                .numpy()
-            )
+            rgb = platform_support.copy_to_cpu(
+                swap.clamp(0, 255).to(torch.uint8).permute(1, 2, 0)
+            ).numpy()
             color_name = str(
                 parameters.get("IrisColorSelection", iris_color.default_color_name())
             )
@@ -3499,10 +3473,6 @@ class PipelineProcessor:
     _SHARP_AUTO_MAX_STATES = 64
     _SHARP_AUTO_REGION_MIN = 256
     _SHARP_AUTO_REGION_MAX = 900
-    # The algorithm may need far more than the slider's +-60 on noisy targets (noise can
-    # make up most of the raw score); only the displayed value is clamped to the slider.
-    _SHARP_AUTO_ADJUST_LIMIT = 3000.0
-
     def _surround_blur_delta_px(
         self, img: torch.Tensor | None, kps_5: np.ndarray | None
     ) -> float:
@@ -3526,7 +3496,7 @@ class PipelineProcessor:
         region = img[:, y0 : y0 + side, x0 : x0 + side]
         if region.dtype != torch.uint8:
             region = region.clamp(0, 255).to(torch.uint8)
-        rgb = region.permute(1, 2, 0).contiguous().cpu().numpy()
+        rgb = platform_support.copy_to_cpu(region.permute(1, 2, 0)).numpy()
         half = face_side / 2.0
         face_box = (cx - x0 - half, cy - y0 - half, cx - x0 + half, cy - y0 + half)
         return auto_sharpness.surround_blur_delta(rgb, face_box)
@@ -3559,14 +3529,9 @@ class PipelineProcessor:
 
         try:
             delta_px = self._surround_blur_delta_px(img, kps_5)
-            rgb512 = (
-                original_face_512.clamp(0, 255)
-                .to(torch.uint8)
-                .permute(1, 2, 0)
-                .contiguous()
-                .cpu()
-                .numpy()
-            )
+            rgb512 = platform_support.copy_to_cpu(
+                original_face_512.clamp(0, 255).to(torch.uint8).permute(1, 2, 0)
+            ).numpy()
             lap_ratio, edge_ratio, ratio = auto_sharpness.measure_face_context(
                 rgb512, min(delta_px * scale, 6.0)
             )
@@ -3604,7 +3569,7 @@ class PipelineProcessor:
         face_id: Any,
     ) -> float:
         """
-        "Adjust Sharpness" chosen automatically (slider units, -60..60; the value is
+        "Adjust Sharpness" chosen automatically (slider units, -40..0; the value is
         added to the target score as ``adjust / 10``): moves the sharpness target of
         the original face to its noise-free value, scaled toward the sharpness of the
         surrounding picture.
@@ -3615,18 +3580,20 @@ class PipelineProcessor:
         scores = self.sharpness_score(original_face_512)
         lap = float(scores["var_lap"].item())
         edge = float(scores["ttengrad"].item())
-        face_score = 100.0 * auto_sharpness.combined_score(lap, edge)
-
-        # Share of each component that is real detail (measured every few frames).
-        target = 100.0 * auto_sharpness.combined_score(
-            lap * entry["lap_ratio"], edge * entry["edge_ratio"]
-        )
-        target *= entry["ratio"]
-
-        limit = self._SHARP_AUTO_ADJUST_LIMIT
-        adjust = float(np.clip((target - face_score) * 10.0, -limit, limit))
 
         main = self.worker.main_window
+        media = getattr(getattr(main, "video_processor", None), "media_path", None)
+        # Bounded offset; the measured shares are refreshed every few frames.
+        adjust = auto_sharpness.resolve_adjust(
+            lap,
+            edge,
+            entry["lap_ratio"],
+            entry["edge_ratio"],
+            entry["ratio"],
+            float(tform_scale),
+            str(media).lower().endswith(".gif"),
+        )
+
         lock = getattr(main, "_sharp_auto_lock", None)
         if lock is not None:
             with lock:

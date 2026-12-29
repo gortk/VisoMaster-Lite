@@ -10,7 +10,7 @@ if TYPE_CHECKING:
     from app.processors.models_processor import ModelsProcessor
     from app.processors.workers.function_worker import FunctionWorker
 
-from app.processors.utils import faceutil
+from app.processors.utils import faceutil, platform_support
 
 try:
     from app.processors.external.yolox.tracker.byte_tracker import BYTETracker
@@ -143,9 +143,8 @@ class FaceDetectors:
             new_height = int(new_width * im_ratio)
 
         # Use float for det_scale calculation initially for precision
-        det_scale = torch.tensor(
-            new_height / float(img_height), device=self.models_processor.device
-        )
+        # Kept on the CPU: only used on the host after detection.
+        det_scale = torch.tensor(new_height / float(img_height))
 
         resize = v2.Resize((new_height, new_width), antialias=True)
         resized_img = resize(img)
@@ -333,11 +332,15 @@ class FaceDetectors:
         # ----------------------------------------------------------------------
         # 5. CPU TRANSFER & FINAL SCALING
         # ----------------------------------------------------------------------
-        det_scale_val = det_scale.cpu().item()
+        # One sync for all four, without stalling the other worker threads.
+        scale_cpu, boxes_cpu, kpss_cpu, scores_cpu = platform_support.copy_many_to_cpu(
+            det_scale, det_boxes, det_kpss, det_scores
+        )
+        det_scale_val = scale_cpu.item()
 
-        det = det_boxes.cpu().numpy() / det_scale_val
-        kpss_final = det_kpss.cpu().numpy() / det_scale_val
-        score_values = det_scores.cpu().numpy()
+        det = boxes_cpu.numpy() / det_scale_val
+        kpss_final = kpss_cpu.numpy() / det_scale_val
+        score_values = scores_cpu.numpy()
 
         return det, kpss_final, score_values
 

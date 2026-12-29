@@ -209,6 +209,10 @@ class MediaPipeline(QObject):
             ):
                 new_path: set[int] = set()
                 sim_curr: int = curr
+                if wrap_target != -1 and curr > wrap_target:
+                    # Last frame already shown: the next tick goes back to the start
+                    # (or the looped segment), so those are the frames to keep.
+                    sim_curr = jumps.get(wrap_target, 0)
                 for _ in range(60):
                     new_path.add(sim_curr)
                     if sim_curr in jumps:

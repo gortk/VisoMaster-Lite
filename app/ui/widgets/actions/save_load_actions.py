@@ -27,6 +27,7 @@ from app.ui.widgets.actions import embedding_tabs_store
 from app.ui.widgets import ui_workers
 from app.helpers.typing_helper import ParametersTypes, MarkerTypes
 import app.helpers.miscellaneous as misc_helpers
+from app.helpers.atomic_write import atomic_open
 
 if TYPE_CHECKING:
     from app.ui.main_ui import MainWindow
@@ -99,7 +100,7 @@ def _update_registry(
 
         if registry_modified:
             try:
-                with open(registry_path, "w", encoding="utf-8") as f:
+                with atomic_open(registry_path, "w", encoding="utf-8") as f:
                     json.dump(registry, f, indent=4)
             except IOError as e:
                 print(f"[ERROR] Failed to write KV registry to {registry_path}: {e}")
@@ -293,8 +294,12 @@ def _save_hashed_kv_payload(
             kv_data_dir.mkdir(parents=True, exist_ok=True)
             kv_map_file = kv_data_dir / f"kv_{payload_hash}.pt"
 
-            if not kv_map_file.exists():
-                with open(kv_map_file, "wb") as f:
+            # A size mismatch means an earlier write was cut short: rewrite it.
+            if not (
+                kv_map_file.exists()
+                and kv_map_file.stat().st_size == len(buffer_bytes)
+            ):
+                with atomic_open(kv_map_file, "wb") as f:
                     f.write(buffer_bytes)
                 print(f"[INFO] Saved new K/V map: {kv_map_file.name}")
             else:
@@ -562,7 +567,7 @@ def open_embeddings_from_file(main_window: "MainWindow"):
                         if kv_map_path and os.path.exists(kv_map_path):
                             try:
                                 payload = torch.load(
-                                    kv_map_path, map_location="cpu", weights_only=False
+                                    kv_map_path, map_location="cpu", weights_only=True
                                 )
                                 remember_loaded_kv_payload(main_window, payload, kv_map_path)
                                 if isinstance(payload, dict):
@@ -682,7 +687,7 @@ def save_embeddings_to_file(main_window: "MainWindow", save_as=False):
         embeddings_list.append(embedding_entry)
 
     if embedding_filename:
-        with open(embedding_filename, "w", encoding="utf-8") as embed_file:
+        with atomic_open(embedding_filename, "w", encoding="utf-8") as embed_file:
             embeddings_as_json = json.dumps(embeddings_list, indent=4)
             embed_file.write(embeddings_as_json)
 
@@ -748,7 +753,7 @@ def save_current_parameters_and_control(main_window: "MainWindow", face_id):
     }
 
     if data_filename:
-        with open(data_filename, "w") as data_file:  # pylint: disable=unspecified-encoding
+        with atomic_open(data_filename, "w") as data_file:
             data_as_json = json.dumps(data, indent=4)
             data_file.write(data_as_json)
 
@@ -1174,7 +1179,7 @@ def _workspace_after_inputs(main_window, data, data_filename):
         media_path = input_face_data.get("media_path")
         if not (kv_map_path and os.path.exists(kv_map_path)):
             return
-        payload = torch.load(kv_map_path, map_location="cpu", weights_only=False)
+        payload = torch.load(kv_map_path, map_location="cpu", weights_only=True)
         remember_loaded_kv_payload(main_window, payload, kv_map_path)
         input_face_button.kv_map = (
             payload.get("kv_map") if isinstance(payload, dict) else payload
@@ -1213,7 +1218,7 @@ def _workspace_after_inputs(main_window, data, data_filename):
         if not (kv_map_path and os.path.exists(kv_map_path)):
             return
         try:
-            payload = torch.load(kv_map_path, map_location="cpu", weights_only=False)
+            payload = torch.load(kv_map_path, map_location="cpu", weights_only=True)
             remember_loaded_kv_payload(main_window, payload, kv_map_path)
             if isinstance(payload, dict):
                 if "kv_map_list" in payload:
@@ -1882,7 +1887,7 @@ def save_current_workspace(
                             with open(_src, "r", encoding="utf-8") as _src_f:
                                 _src_content = _src_f.read()
                             json.loads(_src_content)
-                            with open(data_filename, "w", encoding="utf-8") as _dst_f:
+                            with atomic_open(data_filename, "w", encoding="utf-8") as _dst_f:
                                 _dst_f.write(_src_content)
                             print(f"[WARN] Restored workspace from {_src}")
                             _restored = True
@@ -2006,7 +2011,7 @@ def purge_unused_kv_maps(main_window: "MainWindow"):
     if registry_modified:
         with _KV_REGISTRY_LOCK:
             try:
-                with open(registry_path, "w", encoding="utf-8") as f:
+                with atomic_open(registry_path, "w", encoding="utf-8") as f:
                     json.dump(registry, f, indent=4)
             except IOError as e:
                 print(f"[ERROR] Failed to write updated KV registry: {e}")

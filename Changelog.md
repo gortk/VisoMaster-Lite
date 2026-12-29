@@ -1,3 +1,16 @@
+### 1.0.36
+
+- Fixed Mouth expression restorer in "expression restorer" mode. It was deforming the faces on some frames.
+  Now it uses Recast if you are using it, to restore the mouth too (before it was using LivePortrait).
+- Updated FFMPEG to version 9.1 (from 7.1.1). Also updated the Start_portable.bat with the new repo.
+- Adjusted the automatic sharpness of "auto blend softening" in restorers: it was getting confused with low
+  res files and started adding a -60 sharpness on some cases.
+- Added CUDA GRAPHS as it was claimed to give great performance gains in Viso-Fusion; but in this app the reality was
+  less optimistic: I got a 3 seconds total speed increase on a 1080P video on a 3080 card.
+- Eyes gaze lock (recast) fixes: now it correctly moves the gaze and not the whole eyes. Also fixed the vertical slider
+  as it was flipped.
+
+
 ### 1.0.35
 
 - Fixed some bugs in the mouth expression restorer.

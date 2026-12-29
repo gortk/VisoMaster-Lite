@@ -416,6 +416,16 @@ class PerformRecast:
     EYE_INDICES = [27, 28, 29, 30, 34, 35, 47, 48]
     BROWS_INDICES = [15, 16, 17, 18, 19, 21, 22, 23, 24, 25]
 
+    # Sub-groups of EYE_INDICES used by the gaze lock, found by moving keypoints
+    # on test faces and measuring the output with optical flow. 47/48 mostly
+    # steer the irises. 27/28 mostly move lids and eye corners, so they are only
+    # used to cancel the lid motion left over from a vertical gaze offset.
+    GAZE_INDICES = [47, 48]
+    GAZE_LID_COMP_INDICES = [27, 28]
+    GAZE_X_GAIN = 0.045
+    GAZE_Y_GAIN = 0.025
+    GAZE_LID_COMP = 0.5
+
     # OPTIMIZED & SAFE: Use set subtraction to bypass class-scope comprehension quirks
     PURE_STRUCT_INDICES = list(
         set(range(49))
@@ -518,7 +528,8 @@ class PerformRecast:
             gated[:, indices, :] = new_exp[:, indices, :]
             new_exp = gated
 
-        if gaze_lock_enabled and gaze_lock_strength > 0.0:
+        # Not gated on strength: the offset sliders also work at strength 0.
+        if gaze_lock_enabled:
             new_exp = self._apply_gaze_lock(
                 new_exp,
                 exp_s,
@@ -546,18 +557,23 @@ class PerformRecast:
         horizontal_offset: float,
         vertical_offset: float,
     ) -> torch.Tensor:
+        """Correct the gaze direction without reshaping the eyes.
+
+        Only the gaze keypoints are blended toward the source, in X/Y, so lids
+        and eye shape keep following the driving expression. Positive offsets
+        look toward image right and up (image Y grows downward).
+        """
         strength = max(0.0, min(1.0, float(strength)))
-        eye_indices = self.EYE_INDICES
-        eye_new = new_exp[:, eye_indices, :]
-        eye_src = exp_s[:, eye_indices, :]
-        blended = torch.lerp(eye_new, eye_src, strength)
-        if horizontal_offset != 0.0 or vertical_offset != 0.0:
-            offset_vec = torch.tensor(
-                [horizontal_offset * 0.035, vertical_offset * 0.020, 0.0],
-                dtype=blended.dtype,
-                device=blended.device,
-            )
-            blended = blended + offset_vec
+        gaze = self.GAZE_INDICES
         result = new_exp.clone()
-        result[:, eye_indices, :] = blended
+        result[:, gaze, :2] = torch.lerp(
+            new_exp[:, gaze, :2], exp_s[:, gaze, :2], strength
+        )
+
+        if horizontal_offset != 0.0:
+            result[:, gaze, 0] += horizontal_offset * self.GAZE_X_GAIN
+        if vertical_offset != 0.0:
+            dy = vertical_offset * self.GAZE_Y_GAIN
+            result[:, gaze, 1] -= dy
+            result[:, self.GAZE_LID_COMP_INDICES, 1] += dy * self.GAZE_LID_COMP
         return result

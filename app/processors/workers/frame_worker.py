@@ -17,6 +17,7 @@ import torchvision
 import numpy as np
 
 from app.processors.utils import faceutil
+from app.processors.utils import grouped_launch
 from app.processors.utils import platform_support
 from app.processors.utils import gpu_profile as _gp
 from app.processors.utils.iso_noise_estimator import estimate_iso_noise
@@ -248,6 +249,8 @@ class FrameWorker(threading.Thread):
         - In Pool Mode: Loops, gets tasks from self.frame_queue, calls process_and_emit_task().
         - In Single-Frame Mode: Calls process_and_emit_task() just once.
         """
+        if grouped_launch.ENABLED:
+            grouped_launch.ignore_recordings()
         if self.is_pool_worker:
             # --- Pool Worker Mode ---
 
@@ -896,7 +899,7 @@ class FrameWorker(threading.Thread):
                 region = img[:, y0 : y0 + side_px, x0 : x0 + side_px]
                 if region.dtype != torch.uint8:
                     region = region.clamp(0, 255).to(torch.uint8)
-                rgb = region.permute(1, 2, 0).contiguous().cpu().numpy()
+                rgb = platform_support.copy_to_cpu(region.permute(1, 2, 0)).numpy()
                 result = estimate_iso_noise(rgb)
                 if result is not None:
                     return (

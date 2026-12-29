@@ -119,6 +119,14 @@ class MouthActionDetector:
             return ["CPUExecutionProvider"]
         return []
 
+    def wait_until_loaded(self, timeout: float = 30.0) -> bool:
+        """Block while the background load runs. False if it is still running."""
+        thread = self._load_thread
+        if thread is None:
+            return True
+        thread.join(timeout)
+        return not thread.is_alive()
+
     # ------------------------------------------------------------------
     def _lazy_load(self) -> None:
         """Load the ONNX model and open a persistent inference session."""
@@ -162,16 +170,13 @@ class MouthActionDetector:
                     f"mouth action ONNX model missing outputs: {missing_outputs}"
                 )
 
-            self._session = session
             self._input_name = session.get_inputs()[0].name
             self._boxes_name = "detected_boxes:0"
             self._scores_name = "detected_scores:0"
             self._classes_name = "detected_classes:0"
-            logger.info(
-                "Mouth action detector loaded from %s with providers %s",
-                _MODEL_PATH,
-                session.get_providers(),
-            )
+            # Set last: other threads treat a session as "ready to score".
+            self._session = session
+            print(f"[INFO] Mouth action detector loaded: {session.get_providers()}")
 
         except Exception as exc:  # noqa: BLE001
             self._load_error = f"Failed to load mouth action model: {exc}"

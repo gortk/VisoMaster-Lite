@@ -3,6 +3,7 @@ import os
 import subprocess as sp
 import gc
 import itertools
+from functools import partial
 import json
 import re
 import sys
@@ -38,6 +39,7 @@ from torchvision.transforms import v2
 
 from app.processors.utils import faceutil
 from app.processors.utils import platform_support
+from app.processors.utils import grouped_launch
 from app.processors.utils import trt_rtx_support
 
 from PySide6 import QtCore
@@ -61,6 +63,7 @@ from app.processors.models_data import (
     tensorrt_shape_infer_models,
     recast_model_names,
     recast_fp16_models,
+    recast_rtx_fp16_models,
     RECAST_CUDA_ARENA_SAME_AS_REQUESTED,
     RECAST_TRT_WORKSPACE_CAP_BYTES,
     trt_rtx_excluded_models,
@@ -476,7 +479,9 @@ class ModelsProcessor(QtCore.QObject):
         treats as FP16-safe (TensorRT-RTX is strongly typed, so the FP16 has to be
         in the file), otherwise the file itself."""
         if not (
-            model_name in fp16_safe_models_list or model_name in recast_fp16_models
+            model_name in fp16_safe_models_list
+            or model_name in recast_fp16_models
+            or model_name in recast_rtx_fp16_models
         ):
             return onnx_path
         cached = trt_rtx_support.fp16_decision_cached(onnx_path)
@@ -496,6 +501,52 @@ class ModelsProcessor(QtCore.QObject):
             return onnx_path
         finally:
             self.trt_build_finished.emit(job_id)
+
+    def _open_grouped_rtx_session(
+        self, model_name: str, onnx_path: str, rtx_options: dict, providers: list
+    ) -> Any:
+        """TensorRT-RTX session replayed as a CUDA graph; a plain one if that fails."""
+
+        def _open(options: dict, fallback: list) -> Any:
+            session_options = onnxruntime.SessionOptions()
+            session_options.log_severity_level = 3
+            return trt_rtx_support.create_session(
+                onnx_path, session_options, options, fallback, self.gpu_id
+            )
+
+        try:
+            stream = grouped_launch.own_stream(self.gpu_id)
+            handle = str(int(stream.cuda_stream))
+            fallback = [
+                (p[0], {**p[1], "user_compute_stream": handle})
+                if isinstance(p, tuple) and p[0] == "CUDAExecutionProvider"
+                else p
+                for p in providers
+            ]
+            session = _open(
+                {
+                    **rtx_options,
+                    "enable_cuda_graph": "1",
+                    "nv_persistent_context_memory": "1",
+                    "user_compute_stream": handle,
+                },
+                fallback,
+            )
+            worker = self.main_window.function_worker
+            grouped_launch.group_launches(
+                session,
+                self.gpu_id,
+                int(stream.cuda_stream),
+                partial(worker._ort_inference_gate, exclusive=True),
+                dict.fromkeys(("batch", "batch_size", "N", "None"), 1),
+            )
+            session._vm_stream = stream  # lives and dies with the session
+            print(f"[INFO] CUDA graph active for {model_name}.")
+            return session
+        except Exception as error:
+            print(f"[WARN] {model_name} runs without a CUDA graph: {error}")
+            session = None
+            return _open(rtx_options, providers)
 
     def _ensure_rtx_cache(
         self,
@@ -1186,6 +1237,17 @@ class ModelsProcessor(QtCore.QObject):
                             onnx_path,
                             sess_options=session_options,
                             providers=model_providers,
+                        )
+
+                    if (
+                        rtx_session_used
+                        and grouped_launch.ENABLED
+                        and canonical_name in grouped_launch.GROUPED_MODELS
+                    ):
+                        # Built and smoke tested above without a graph; reopen with one.
+                        model_instance = None
+                        model_instance = self._open_grouped_rtx_session(
+                            canonical_name, onnx_path, rtx_options, model_providers
                         )
 
                     if not rtx_session_used:

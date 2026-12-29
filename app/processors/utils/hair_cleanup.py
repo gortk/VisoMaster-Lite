@@ -15,6 +15,8 @@ skin too. Everywhere else (the person's own fringe, a hat, the background) the
 original pixels are used, so skin is never painted over them.
 """
 
+from functools import lru_cache
+
 import torch
 import torch.nn.functional as F
 
@@ -144,24 +146,40 @@ def _skin_texture(
     return result, found
 
 
+@lru_cache(maxsize=4)
+def _fill_noise(device: torch.device) -> torch.Tensor:
+    """Fixed grain (no flicker), generated once per device. Read-only."""
+    generator = torch.Generator().manual_seed(1234)
+    return torch.randn((1, 1, 512, 512), generator=generator).to(device)
+
+
 def _forehead_zone(labels: torch.Tensor, reach: int) -> torch.Tensor | None:
     """Soft (1, 1, 512, 512) zone above the eyebrows, lower at the temples."""
     brows = _is_in(labels, _BROWS)
     eyes = _is_in(labels, _EYES)
-    if int(brows.sum()) >= 50:
-        ys, xs = torch.nonzero(brows, as_tuple=True)
-        brow_mid = float(ys.float().median())
-        brow_low = float(torch.quantile(ys.float(), 0.95))
-        left = float(torch.quantile(xs.float(), 0.02))
-        right = float(torch.quantile(xs.float(), 0.98))
-    elif int(eyes.sum()) >= 50:
-        ys, xs = torch.nonzero(eyes, as_tuple=True)
-        brow_mid = float(ys.float().median()) - 35.0
-        brow_low = brow_mid + 10.0
-        left = float(xs.min()) - 10.0
-        right = float(xs.max()) + 10.0
+    ys, xs = torch.nonzero(brows, as_tuple=True)
+    if len(ys) >= 50:
+        ys, xs = ys.float(), xs.float()
+        # Stacked so that the GPU is read once instead of four times.
+        brow_mid, brow_low, left, right = torch.stack(
+            (
+                ys.median(),
+                torch.quantile(ys, 0.95),
+                torch.quantile(xs, 0.02),
+                torch.quantile(xs, 0.98),
+            )
+        ).tolist()
     else:
-        return None  # no reliable reference (profile, occluded face)
+        ys, xs = torch.nonzero(eyes, as_tuple=True)
+        if len(ys) < 50:
+            return None  # no reliable reference (profile, occluded face)
+        mid, x_min, x_max = torch.stack(
+            (ys.float().median(), xs.min().float(), xs.max().float())
+        ).tolist()
+        brow_mid = mid - 35.0
+        brow_low = brow_mid + 10.0
+        left = x_min - 10.0
+        right = x_max + 10.0
 
     h, w = labels.shape
     x = torch.arange(w, device=labels.device, dtype=torch.float32)
@@ -235,10 +253,12 @@ def remove_forehead_hair(
 
     # Skin used as reference; independent of Expand so large values still work.
     valid = clean * (1.0 - _dilate(mask, 8))
-    if float(valid.sum()) < 500:
+    # Both totals in one GPU read; the common case needs no further one.
+    valid_total, mask_total = torch.stack((valid.sum(), mask.sum())).tolist()
+    if valid_total < 500:
         valid = clean * (1.0 - mask)
-    if float(valid.sum()) < 500:
-        return swap
+        if float(valid.sum()) < 500:
+            return swap
 
     blend = max(0, int(blend))
     shade = min(max(shade, 0.0), 1.0)
@@ -265,7 +285,7 @@ def remove_forehead_hair(
         out = out + correction * area * original_skin * min(1.0, shade * 1.6)
 
     # --- Hair: replace with skin tone plus real donor texture ---
-    if float(mask.sum()) >= 4:
+    if mask_total >= 4:
         alpha = _feather(_dilate(mask, max(0, int(expand))), blend)
         # Strength applies on the face. Where the original frame has no skin, the
         # original pixels are shown fully, so no see-through donor hair is left.
@@ -279,8 +299,7 @@ def remove_forehead_hair(
             local = _push_pull(img, valid)
             base = local + (model - local) * (0.35 + 0.65 * shade)
             texture, found = _skin_texture(img, valid)
-            generator = torch.Generator().manual_seed(1234)  # fixed: no flicker
-            noise = torch.randn((1, 1, 512, 512), generator=generator).to(img.device)
+            noise = _fill_noise(img.device)
             skin_fill = base + texture + noise * 2.0 * (1.0 - found)
             fill = original_skin * skin_fill + (1.0 - original_skin) * orig
         out = out * (1.0 - alpha) + fill * alpha

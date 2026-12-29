@@ -390,8 +390,20 @@ RECAST_TRT_WORKSPACE_CAP_BYTES: int | None = None
 # "PerformRecastAppearanceFeatureExtractor" / "PerformRecastMotionExtractor" after
 # comparing FP16 and FP32 output on real faces, then delete their engine files in
 # tensorrt-engines/ so they are rebuilt. The warping module and SPADE generator
-# have no FP16 kernel and must stay FP32.
+# have no FP16 kernel and must stay FP32. (That note concerns this list, which
+# feeds the classic TensorRT provider; TensorRT-RTX has its own list below.)
 recast_fp16_models: list[str] = []
+
+# Recast models converted to FP16 for TensorRT-RTX only. GridSample stays FP32
+# inside the graph, and each conversion is still validated against FP32.
+# PerformRecastMotionExtractor is left out on purpose: it squares values up to
+# about 98,000, above the FP16 limit of 65504, so it can overflow on real faces.
+# PerformRecastSpadeGenerator is left out too: its FP16 engine build ran out of
+# memory on a 10 GB card (one 9.16 GiB request).
+recast_rtx_fp16_models: list[str] = [
+    "PerformRecastAppearanceFeatureExtractor",
+    "PerformRecastWarpingModule",
+]
 
 # --- TensorRT-RTX -------------------------------------------------------------
 # TensorRT-RTX is strongly typed: precision comes from the ONNX file, not from a

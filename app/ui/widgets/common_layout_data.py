@@ -720,7 +720,7 @@ COMMON_LAYOUT_DATA: Any = {
             "requiredSelectionValue": "Recast",
             "help": (
                 "Controls how strongly the driver's eye direction is blended\n"
-                "toward the donor face's original gaze.\n"
+                "toward the donor face's original gaze. Eyelids are not affected.\n"
                 "0.00: Preserves the target's original eye direction.\n"
                 "1.00: Applies the strongest gaze correction."
             ),

@@ -6,6 +6,7 @@ import copy
 
 # MARKER: Import OrderedDict
 from collections import OrderedDict
+from app.helpers.atomic_write import atomic_open
 from PySide6.QtWidgets import (
     QApplication,
     QWidget,
@@ -959,10 +960,10 @@ class EmbeddingGUI(QWidget):
                     }
                     for name, values in data_to_save.items()
                 ]
-                with open(file_path, "w", encoding="utf-8") as file:
+                with atomic_open(file_path, "w", encoding="utf-8") as file:
                     json.dump(json_data, file, indent=4)
             else:
-                with open(file_path, "w", encoding="utf-8") as file:
+                with atomic_open(file_path, "w", encoding="utf-8") as file:
                     for name, values in data_to_save.items():
                         file.write(f"Name: {name}\n")
                         for value in values:

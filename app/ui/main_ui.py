@@ -1,6 +1,7 @@
 import re
 from typing import Dict, Optional
 from pathlib import Path
+from app.helpers import power_throttling
 from functools import partial
 import copy
 import threading
@@ -976,6 +977,8 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             self.trt_build_dialog.end(self._lazy_build_job_ids.pop(0))
 
     def __init__(self, gpu_id=0):
+        # Windows slows down background/minimized processes; opt out.
+        power_throttling.disable_power_throttling()
         super(MainWindow, self).__init__()
         # Show the splash before any of the slow start-up work below.
         self._loading_splash = None

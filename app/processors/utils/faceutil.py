@@ -240,6 +240,32 @@ def pad_image_by_size(img, image_size):
 _ROI_MARGIN = 3
 
 
+def _affine_theta(M: np.ndarray, src_hw, dst_hw) -> "np.ndarray | None":
+    """affine_grid theta matching Kornia warp_affine(align_corners=True).
+
+    Returns None for degenerate sizes or matrices, so the caller can use Kornia.
+    """
+    src_h, src_w = int(src_hw[0]), int(src_hw[1])
+    dst_h, dst_w = int(dst_hw[0]), int(dst_hw[1])
+    if min(src_h, src_w, dst_h, dst_w) <= 1:
+        return None
+    full = np.vstack([np.asarray(M, dtype=np.float64)[:2, :3], [0.0, 0.0, 1.0]])
+    det = np.linalg.det(full)
+    if not np.isfinite(det) or abs(det) <= 1e-12:
+        return None
+    norm_src = np.array(
+        [[2.0 / (src_w - 1), 0, -1], [0, 2.0 / (src_h - 1), -1], [0, 0, 1]]
+    )
+    denorm_dst = np.array(
+        [
+            [(dst_w - 1) / 2.0, 0, (dst_w - 1) / 2.0],
+            [0, (dst_h - 1) / 2.0, (dst_h - 1) / 2.0],
+            [0, 0, 1],
+        ]
+    )
+    return (norm_src @ np.linalg.inv(full) @ denorm_dst)[:2]
+
+
 def warp_affine_roi(
     img_b: torch.Tensor,
     M,
@@ -321,6 +347,21 @@ def warp_affine_roi(
         # dst = A @ (src_local + (x0, y0)) + t  ->  shift the translation column
         M_use = M_np.copy()
         M_use[:, 2] += M_np[:, 0] * x0 + M_np[:, 1] * y0
+
+    # Closed-form theta computed on the CPU: skips Kornia's small GPU kernels and
+    # its GPU matrix inverse on every call.
+    theta = _affine_theta(M_use, src.shape[-2:], (out_h, out_w))
+    if theta is not None and align_corners and src.ndim == 4:
+        theta_t = torch.from_numpy(theta).float().to(src.device).unsqueeze(0)
+        theta_t = theta_t.expand(src.shape[0], -1, -1)
+        grid = F.affine_grid(
+            theta_t,
+            [src.shape[0], src.shape[1], out_h, out_w],
+            align_corners=True,
+        )
+        return F.grid_sample(
+            src, grid, mode=mode, padding_mode=padding_mode, align_corners=True
+        )
 
     M_t = torch.from_numpy(np.ascontiguousarray(M_use)).float().unsqueeze(0).to(img_b.device)
     return kgm.warp_affine(
