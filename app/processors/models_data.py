@@ -415,7 +415,7 @@ recast_rtx_fp16_models: list[str] = [
 #
 # Models listed here never use TensorRT-RTX and always run on the CUDA provider.
 # Add a model if its TensorRT-RTX session fails to build or misbehaves.
-trt_rtx_excluded_models: list[str] = []
+trt_rtx_excluded_models: list[str] = ["LivePortraitMotionExtractor"]
 
 models_list: list[dict[str, Any]] = [
     {

@@ -9,7 +9,8 @@
   less optimistic: I got a 3 seconds total speed increase on a 1080P video on a 3080 card.
 - Eyes gaze lock (recast) fixes: now it correctly moves the gaze and not the whole eyes. Also fixed the vertical slider
   as it was flipped.
-
+- Fixed liveportrait. We don't use it in RTX mode, it runs in CUDA because it cannot run in RTX. Face editor is working
+  again now.
 
 ### 1.0.35
 
