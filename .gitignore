@@ -53,3 +53,4 @@ temp_files/
 crash_logs/
 extensions/
 input_faces_cache/
+"job_manager_data/" 
