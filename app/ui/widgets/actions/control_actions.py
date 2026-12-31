@@ -385,7 +385,9 @@ def handle_face_mask_state_change(
     """Loads or unloads a specific face mask model based on its toggle state."""
     model_map = {
         "OccluderEnableToggle": "Occluder",
-        "DFLXSegEnableToggle": "XSeg",
+        "DFLXSegEnableToggle": "XSeg3"
+        if main_window.current_widget_parameters.get("XSegModelSelection") == "XSeg 3"
+        else "XSeg",
         "FaceParserEnableToggle": "FaceParser",
         "HairCleanupEnableToggle": "FaceParser",
     }
@@ -399,6 +401,21 @@ def handle_face_mask_state_change(
         if not main_window.models_processor.is_model_active_in_ui(model_to_change):
             main_window.models_processor.unload_model(model_to_change)
 
+    common_widget_actions.update_gpu_memory_progressbar(main_window)
+
+
+def handle_xseg_model_selection_change(
+    main_window: "MainWindow", new_value: str, control_name: str
+):
+    """Swaps the loaded XSeg model when the selection changes."""
+    new_name, old_name = (
+        ("XSeg3", "XSeg") if new_value == "XSeg 3" else ("XSeg", "XSeg3")
+    )
+    models_processor = main_window.models_processor
+    if not models_processor.is_model_active_in_ui(old_name):
+        models_processor.unload_model(old_name)
+    if main_window.current_widget_parameters.get("DFLXSegEnableToggle", False):
+        models_processor.load_model(new_name)
     common_widget_actions.update_gpu_memory_progressbar(main_window)
 
 

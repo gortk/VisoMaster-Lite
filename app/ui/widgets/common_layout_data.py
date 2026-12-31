@@ -20,6 +20,9 @@ COMMON_LAYOUT_DATA: Any = {
                 "GFPGAN-1024",
                 "CodeFormer",
                 "RestoreFormer++",
+                "GPEN-256",
+                "GPEN-512",
+                "GPEN-1024",
             ],
             "help": (
                 "Select the model type for face restoration.\n\n"
@@ -182,6 +185,9 @@ COMMON_LAYOUT_DATA: Any = {
                 "GFPGAN-1024",
                 "CodeFormer",
                 "RestoreFormer++",
+                "GPEN-256",
+                "GPEN-512",
+                "GPEN-1024",
             ],
             "default": "GFPGAN-v1.4",
             "parentToggle": "FaceRestorerEnable2Toggle",

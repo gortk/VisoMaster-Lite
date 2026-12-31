@@ -30,6 +30,9 @@ class FaceRestorers:
             "GFPGAN-1024": "GFPGAN1024",
             "CodeFormer": "CodeFormer",
             "RestoreFormer++": "RestoreFormerPlusPlus",
+            "GPEN-256": "GPENBFR256",
+            "GPEN-512": "GPENBFR512",
+            "GPEN-1024": "GPENBFR1024",
         }
 
     def unload_models(self) -> None:
@@ -247,6 +250,16 @@ class FaceRestorers:
             if self.run_RestoreFormerPlusPlus(temp, outpred) is False:
                 return swapped_face_upscaled
 
+        elif restorer_type in ("GPEN-256", "GPEN-512", "GPEN-1024"):
+            size = int(restorer_type.split("-")[1])
+            if size != 512:
+                temp = v2.functional.resize(
+                    temp, [size, size], antialias=True
+                ).contiguous()
+            outpred = torch.empty_like(temp)
+            if self.run_gpen(model_name_to_load, temp, outpred) is False:
+                return swapped_face_upscaled
+
         if outpred is None:
             return swapped_face_upscaled
 
@@ -254,7 +267,7 @@ class FaceRestorers:
         outpred = outpred.squeeze(0).clamp_(-1.0, 1.0).add_(1.0).mul_(127.5)
 
         # High-Fidelity Downscaling
-        if restorer_type == "GFPGAN-1024":
+        if outpred.shape[-1] != 512:
             outpred = v2.functional.resize(
                 outpred,
                 [512, 512],
@@ -570,6 +583,33 @@ class FaceRestorers:
             buffer_ptr=output.data_ptr(),
         )
         # Run the model with lazy build handling
+        self._run_model_with_lazy_build_check(model_name, ort_session, io_binding)
+        return True
+
+    def run_gpen(
+        self, model_name: str, image: torch.Tensor, output: torch.Tensor
+    ) -> bool:
+        ort_session = self._get_model_session(model_name)
+        if not ort_session:
+            return False
+
+        io_binding = ort_session.io_binding()
+        io_binding.bind_input(
+            name="input",
+            device_type=self.models_processor.device_type,
+            device_id=self.models_processor.binding_device_id,
+            element_type=np.float32,
+            shape=tuple(image.shape),
+            buffer_ptr=image.data_ptr(),
+        )
+        io_binding.bind_output(
+            name="output",
+            device_type=self.models_processor.device_type,
+            device_id=self.models_processor.binding_device_id,
+            element_type=np.float32,
+            shape=tuple(output.shape),
+            buffer_ptr=output.data_ptr(),
+        )
         self._run_model_with_lazy_build_check(model_name, ort_session, io_binding)
         return True
 

@@ -361,9 +361,6 @@ def sanitize_markers_dictionary(
 # Restorer models that were removed from the app. Saved workspaces / profiles that
 # still reference them are remapped to the closest remaining restorer on load.
 _REMOVED_RESTORER_REMAP = {
-    "GPEN-256": "GFPGAN-v1.4",
-    "GPEN-512": "GFPGAN-v1.4",
-    "GPEN-1024": "GFPGAN-1024",
     "GPEN-2048": "GFPGAN-1024",
     "VQFR-v2": "CodeFormer",
     "OSDFace": "GFPGAN-1024",

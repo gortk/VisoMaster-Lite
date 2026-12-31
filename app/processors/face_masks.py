@@ -1518,7 +1518,10 @@ class FaceMasks:
             (256, 256), dtype=torch.float32, device=self.models_processor.device
         ).contiguous()
 
-        self.run_dfl_xseg(img, outpred)
+        if parameters.get("XSegModelSelection", "DFL XSeg") == "XSeg 3":
+            self.run_dfl_xseg(img, outpred, "XSeg3")
+        else:
+            self.run_dfl_xseg(img, outpred)
 
         outpred = torch.clamp(outpred, min=0.0, max=1.0)
         outpred[outpred < 0.1] = 0
@@ -1745,8 +1748,7 @@ class FaceMasks:
 
         return outpred, outpred_calc, outpred_calc_dill, outpred_noFP
 
-    def run_dfl_xseg(self, image, output):
-        model_name = "XSeg"
+    def run_dfl_xseg(self, image, output, model_name="XSeg"):
         ort_session = self.models_processor.models.get(model_name)
         if not ort_session:
             ort_session = self.models_processor.load_model(model_name)
@@ -1754,9 +1756,17 @@ class FaceMasks:
         if not ort_session:
             return
 
+        input_name, output_name = "in_face:0", "out_mask:0"
+        output_shape = (1, 1, 256, 256)
+        if model_name == "XSeg3":
+            # FaceFusion's export is NHWC and expects BGR; `image` is NCHW RGB.
+            image = image.flip(1).permute(0, 2, 3, 1).contiguous()
+            input_name, output_name = "input", "output"
+            output_shape = (1, 256, 256, 1)
+
         io_binding = ort_session.io_binding()
         io_binding.bind_input(
-            name="in_face:0",
+            name=input_name,
             device_type=self.models_processor.device_type,
             device_id=self.models_processor.binding_device_id,
             element_type=np.float32,
@@ -1764,11 +1774,11 @@ class FaceMasks:
             buffer_ptr=image.data_ptr(),
         )
         io_binding.bind_output(
-            name="out_mask:0",
+            name=output_name,
             device_type=self.models_processor.device_type,
             device_id=self.models_processor.binding_device_id,
             element_type=np.float32,
-            shape=(1, 1, 256, 256),
+            shape=output_shape,
             buffer_ptr=output.data_ptr(),
         )
 

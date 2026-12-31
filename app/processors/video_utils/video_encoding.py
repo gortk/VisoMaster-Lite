@@ -245,6 +245,8 @@ class FFmpegEncoder:
                 "BSRGan-x4",
                 "UltraSharp-x4",
                 "UltraMix-x4",
+                "ClearReality-x4",
+                "SPAN-Kendata-x4",
                 "RealEsr-General-x4v3",
             ):
                 frame_height *= 4

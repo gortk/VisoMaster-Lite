@@ -1,3 +1,14 @@
+### 1.0.37
+
+## ⚠ Models added, you must run a model download from the Launcher.
+
+- HyperSwap 1a/1b/1c swapper: in the primary and secondary swapper lists, with a 256 / 512 / Auto resolution setting. 
+  It surprised me, nice quality, very good at close ups of faces, can avoid using a restorer for low res media.
+- GPEN restorers comeback.GPEN 256/512/1024 are again as a restorer option. 
+- Upscalers: ClearReality-x4 and SPAN-Kendata-x4 under Frame Enhancer.
+- XSeg 3: a new “XSeg Model” choice under DFL XSeg. The old model stays the default. (I still haven't seen different results)
+
+
 ### 1.0.36
 
 - Fixed Mouth expression restorer in "expression restorer" mode. It was deforming the faces on some frames.

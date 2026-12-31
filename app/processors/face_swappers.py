@@ -4,7 +4,7 @@ import weakref
 from collections import OrderedDict
 from torchvision.transforms import v2
 from app.processors.utils import faceutil
-from app.processors.models_data import models_dir
+from app.processors.models_data import hyperswap_models, models_dir
 import numpy as np
 from numpy.linalg import norm as l2norm
 from typing import TYPE_CHECKING, Any
@@ -46,6 +46,7 @@ class FaceSwappers:
         self.swapper_models: list[str] = [
             "Inswapper128",
             "AlphaFace",
+            *hyperswap_models,
         ]
         self.arcface_models: list[str] = [
             "Inswapper128ArcFace",
@@ -434,6 +435,74 @@ class FaceSwappers:
             )
 
             self._run_model_with_lazy_build_check(model_name, model, io_binding)
+
+    def calc_swapper_latent_hyperswap(
+        self, source_embedding: np.ndarray
+    ) -> np.ndarray | None:
+        """HyperSwap takes the L2-normalised ArcFace embedding directly (no emap)."""
+        latent = np.asarray(source_embedding, dtype=np.float32).reshape(1, -1)
+        norm = np.linalg.norm(latent)
+        if latent.shape[1] != 512 or not np.isfinite(norm) or norm <= 1e-12:
+            print("[ERROR] HyperSwap requires a valid 512-dimensional ArcFace embedding.")
+            return None
+        return latent / norm
+
+    @torch.no_grad()
+    def run_swapper_hyperswap(
+        self,
+        model_name: str,
+        images: torch.Tensor,
+        embedding: torch.Tensor,
+        output: torch.Tensor,
+    ) -> None:
+        """Runs HyperSwap on N x 3 x 256 x 256 tiles in [0, 1].
+
+        The model works in [-1, 1] and also predicts a face mask; pixels outside
+        that mask are taken from the input tile. ``output`` is zeroed on failure.
+        """
+        model = self._load_swapper_model(model_name)
+        if not model:
+            output.zero_()
+            print(
+                f"[ERROR] {model_name} not loaded. Run 'python download_models.py'."
+            )
+            return
+
+        embedding = embedding.contiguous()
+        device_type = self.models_processor.device_type
+        device_id = self.models_processor.binding_device_id
+        io_binding = model.io_binding()
+
+        for idx in range(images.shape[0]):
+            tile = images[idx : idx + 1]
+            model_input = tile.mul(2.0).sub_(1.0).contiguous()
+            raw = torch.zeros_like(model_input)
+            mask = torch.zeros_like(model_input[:, :1]).contiguous()
+
+            io_binding.clear_binding_inputs()
+            io_binding.clear_binding_outputs()
+            for name, tensor in (("source", embedding), ("target", model_input)):
+                io_binding.bind_input(
+                    name=name,
+                    device_type=device_type,
+                    device_id=device_id,
+                    element_type=np.float32,
+                    shape=tuple(tensor.shape),
+                    buffer_ptr=tensor.data_ptr(),
+                )
+            for name, tensor in (("output", raw), ("mask", mask)):
+                io_binding.bind_output(
+                    name=name,
+                    device_type=device_type,
+                    device_id=device_id,
+                    element_type=np.float32,
+                    shape=tuple(tensor.shape),
+                    buffer_ptr=tensor.data_ptr(),
+                )
+            self._run_model_with_lazy_build_check(model_name, model, io_binding)
+
+            swapped = raw.mul(0.5).add_(0.5).clamp_(0.0, 1.0)
+            output[idx : idx + 1] = torch.lerp(tile, swapped, mask.clamp_(0.0, 1.0))
 
     @torch.no_grad()
     def run_inswapper(

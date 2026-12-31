@@ -78,6 +78,8 @@ MODELS_TOGGLE_MAP: Dict[str, List[ToggleDef]] = {
     "BSRGANx4": [ToggleDef("FrameEnhancerEnableToggle", ToggleScope.GLOBAL)],
     "UltraSharpx4": [ToggleDef("FrameEnhancerEnableToggle", ToggleScope.GLOBAL)],
     "UltraMixx4": [ToggleDef("FrameEnhancerEnableToggle", ToggleScope.GLOBAL)],
+    "ClearRealityx4": [ToggleDef("FrameEnhancerEnableToggle", ToggleScope.GLOBAL)],
+    "SPANKendatax4": [ToggleDef("FrameEnhancerEnableToggle", ToggleScope.GLOBAL)],
     "DeoldifyArt": [ToggleDef("FrameEnhancerEnableToggle", ToggleScope.GLOBAL)],
     "DeoldifyStable": [ToggleDef("FrameEnhancerEnableToggle", ToggleScope.GLOBAL)],
     "DeoldifyVideo": [ToggleDef("FrameEnhancerEnableToggle", ToggleScope.GLOBAL)],
@@ -100,11 +102,38 @@ MODELS_TOGGLE_MAP: Dict[str, List[ToggleDef]] = {
         ToggleDef("FaceRestorerEnableToggle", ToggleScope.PER_FACE),
         ToggleDef("FaceRestorerEnable2Toggle", ToggleScope.PER_FACE),
     ],
+    "GPENBFR256": [
+        ToggleDef("FaceRestorerEnableToggle", ToggleScope.PER_FACE),
+        ToggleDef("FaceRestorerEnable2Toggle", ToggleScope.PER_FACE),
+    ],
+    "GPENBFR512": [
+        ToggleDef("FaceRestorerEnableToggle", ToggleScope.PER_FACE),
+        ToggleDef("FaceRestorerEnable2Toggle", ToggleScope.PER_FACE),
+    ],
+    "GPENBFR1024": [
+        ToggleDef("FaceRestorerEnableToggle", ToggleScope.PER_FACE),
+        ToggleDef("FaceRestorerEnable2Toggle", ToggleScope.PER_FACE),
+    ],
     # --- RE-AGING ---
     "FaceReaging": [ToggleDef("FaceReagingEnableToggle", ToggleScope.PER_FACE)],
     # --- FACE MASKS / OCCLUDERS / TEXTURES ---
     "Occluder": [ToggleDef("OccluderEnableToggle", ToggleScope.PER_FACE)],
-    "XSeg": [ToggleDef("DFLXSegEnableToggle", ToggleScope.PER_FACE)],
+    "XSeg": [
+        ToggleDef(
+            "DFLXSegEnableToggle",
+            ToggleScope.PER_FACE,
+            selection_key="XSegModelSelection",
+            selection_not_equals="XSeg 3",
+        )
+    ],
+    "XSeg3": [
+        ToggleDef(
+            "DFLXSegEnableToggle",
+            ToggleScope.PER_FACE,
+            selection_key="XSegModelSelection",
+            selection_equals="XSeg 3",
+        )
+    ],
     "RD64ClipText": [ToggleDef("ClipEnableToggle", ToggleScope.PER_FACE)],
     "FaceParser": [
         ToggleDef("FaceParserEnableToggle", ToggleScope.PER_FACE),

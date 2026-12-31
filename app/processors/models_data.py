@@ -213,7 +213,14 @@ LANDMARKS_SUBSET_IDXS = [
 arcface_mapping_model_dict = {
     "Inswapper128": "Inswapper128ArcFace",
     "AlphaFace": "Inswapper128ArcFace",
+    "HyperSwap1a": "Inswapper128ArcFace",
+    "HyperSwap1b": "Inswapper128ArcFace",
+    "HyperSwap1c": "Inswapper128ArcFace",
 }
+
+# 256px swappers from FaceFusion. Same w600k_r50 embedding (L2-normalised, no emap),
+# arcface128 alignment, [-1, 1] pixels, and a second "mask" output.
+hyperswap_models: tuple[str, ...] = ("HyperSwap1a", "HyperSwap1b", "HyperSwap1c")
 
 detection_model_mapping = {
     "RetinaFace": "RetinaFace",
@@ -263,6 +270,9 @@ restorer_model_mapping: dict[str, str] = {
     "GFPGAN-1024": "GFPGAN1024",
     "CodeFormer": "CodeFormer",
     "RestoreFormer++": "RestoreFormerPlusPlus",
+    "GPEN-256": "GPENBFR256",
+    "GPEN-512": "GPENBFR512",
+    "GPEN-1024": "GPENBFR1024",
 }
 
 # Models listed here get trt_fp16_enable=True on the TensorRT EP.
@@ -357,6 +367,8 @@ fp16_safe_models_list = [
 tensorrt_shape_infer_models = [
     "PerformRecastWarpingModule",
     "AlphaFace",
+    # HyperSwap's graph has no value_info at all; TensorRT needs static shapes.
+    *hyperswap_models,
 ]
 
 # --- PerformRecast ("Recast" mode) VRAM tuning ---------------------------------
@@ -417,7 +429,63 @@ recast_rtx_fp16_models: list[str] = [
 # Add a model if its TensorRT-RTX session fails to build or misbehaves.
 trt_rtx_excluded_models: list[str] = ["LivePortraitMotionExtractor"]
 
+facefusion_repo = "https://github.com/facefusion/facefusion-assets/releases/download"
+
 models_list: list[dict[str, Any]] = [
+    {
+        "model_name": "HyperSwap1a",
+        "local_path": f"{models_dir}/hyperswap/hyperswap_1a_256.onnx",
+        "hash": "c0e98a8a03a238f461ed3d2570e426b49f46745ee400854a60dceeb70c246add",
+        "url": f"{facefusion_repo}/models-3.3.0/hyperswap_1a_256.onnx",
+    },
+    {
+        "model_name": "HyperSwap1b",
+        "local_path": f"{models_dir}/hyperswap/hyperswap_1b_256.onnx",
+        "hash": "5124031789c42f71b9558fb71954ef7aedb6da7ed9fac79293e23c61a792a73e",
+        "url": f"{facefusion_repo}/models-3.3.0/hyperswap_1b_256.onnx",
+    },
+    {
+        "model_name": "HyperSwap1c",
+        "local_path": f"{models_dir}/hyperswap/hyperswap_1c_256.onnx",
+        "hash": "5528c2d76fe9986c99d829278987ef9f3a630cb606db7628d02b57b330f406a5",
+        "url": f"{facefusion_repo}/models-3.3.0/hyperswap_1c_256.onnx",
+    },
+    {
+        "model_name": "GPENBFR256",
+        "local_path": f"{models_dir}/gpen_bfr_256.onnx",
+        "hash": "bad8bf0426873828df2dbf4e3b3d9ababba9da7965b8b72426569486f7ae5c25",
+        "url": f"{facefusion_repo}/models-3.0.0/gpen_bfr_256.onnx",
+    },
+    {
+        "model_name": "GPENBFR512",
+        "local_path": f"{models_dir}/gpen_bfr_512.onnx",
+        "hash": "d5f066b9068a8b74217f9712e28e875a6144629b108a6f7355acbdb3a2832c54",
+        "url": f"{facefusion_repo}/models-3.0.0/gpen_bfr_512.onnx",
+    },
+    {
+        "model_name": "GPENBFR1024",
+        "local_path": f"{models_dir}/gpen_bfr_1024.onnx",
+        "hash": "bcd31aa52110a2005efc96abbab4546d57e42482648f08715b552423d96b381b",
+        "url": f"{facefusion_repo}/models-3.0.0/gpen_bfr_1024.onnx",
+    },
+    {
+        "model_name": "ClearRealityx4",
+        "local_path": f"{models_dir}/clear_reality_x4.onnx",
+        "hash": "bbce9d5a653281cfae07788d620bd4ec45712709bdf6349a06a893159efd97ce",
+        "url": f"{facefusion_repo}/models-3.0.0/clear_reality_x4.onnx",
+    },
+    {
+        "model_name": "SPANKendatax4",
+        "local_path": f"{models_dir}/span_kendata_x4.onnx",
+        "hash": "7478c40953a5902efd785ef1fe8e07a8bb7e7ee9b1977273550813ceefae6348",
+        "url": f"{facefusion_repo}/models-3.0.0/span_kendata_x4.onnx",
+    },
+    {
+        "model_name": "XSeg3",
+        "local_path": f"{models_dir}/xseg_3.onnx",
+        "hash": "48ccd7e8541e159a5a754ec9e62df2f12065f7df8f9af842c1750342c6533559",
+        "url": f"{facefusion_repo}/models-3.2.0/xseg_3.onnx",
+    },
     {
         "model_name": "Inswapper128",
         "local_path": f"{models_dir}/inswapper_128.fp16.onnx",

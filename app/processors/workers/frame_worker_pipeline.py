@@ -11,6 +11,8 @@ import kornia.enhance as ke
 import kornia.color as kc
 import kornia.geometry.transform as kgm
 
+import functools
+from app.processors.models_data import hyperswap_models
 from app.processors.utils import color_history
 from app.processors.utils import auto_sharpness
 from app.processors.utils import eye_symmetry
@@ -298,6 +300,32 @@ class PipelineProcessor:
                 dim = 2
                 input_face_affined = original_face_256
 
+        elif swapper_model in hyperswap_models:
+            calc = self.worker.function_worker.calc_swapper_latent_hyperswap
+            _s_latent_np = calc(s_e)
+            if _s_latent_np is None:
+                return input_face_affined, dim, latent
+            latent = torch.from_numpy(_s_latent_np).to(
+                self.worker.models_processor.device
+            )
+
+            if parameters.get("FaceLikenessEnableToggle", False):
+                _t_latent_np = calc(t_e)
+                if _t_latent_np is None:
+                    return input_face_affined, dim, None
+                dst_latent = torch.from_numpy(_t_latent_np).to(
+                    self.worker.models_processor.device
+                )
+                latent = self._apply_likeness(latent, dst_latent, parameters)
+
+            res = str(parameters.get("HyperSwapResSelection", "Auto"))
+            if res == "512" or (res == "Auto" and tform.scale <= 1.10):
+                dim = 4
+                input_face_affined = original_face_512
+            else:
+                dim = 2
+                input_face_affined = original_face_256
+
         return input_face_affined, dim, latent
 
     def _fix_drift_and_texture(
@@ -565,8 +593,14 @@ class PipelineProcessor:
                     input_face_affined = temp_output
                     output = torch.clamp(temp_output * 255.0, 0, 255)
 
-        elif swapper_model == "AlphaFace":
+        elif swapper_model == "AlphaFace" or swapper_model in hyperswap_models:
             _use_batched_512 = dim > 2
+            if swapper_model == "AlphaFace":
+                run_one = self.worker.function_worker.run_swapper_alphaface
+            else:
+                run_one = functools.partial(
+                    self.worker.function_worker.run_swapper_hyperswap, swapper_model
+                )
 
             for k in range(itex):
                 prev_face = input_face_affined
@@ -585,7 +619,7 @@ class PipelineProcessor:
 
                     batch_output = torch.empty_like(batch_input)
 
-                    if hasattr(
+                    if swapper_model == "AlphaFace" and hasattr(
                         self.worker.function_worker, "run_swapper_alphaface_batched"
                     ):
                         self.worker.function_worker.run_swapper_alphaface_batched(
@@ -593,7 +627,7 @@ class PipelineProcessor:
                         )
                     else:
                         for b_i in range(dim_res * dim_res):
-                            self.worker.function_worker.run_swapper_alphaface(
+                            run_one(
                                 batch_input[b_i : b_i + 1],
                                 latent,
                                 batch_output[b_i : b_i + 1],
@@ -633,9 +667,7 @@ class PipelineProcessor:
                         device=self.worker.models_processor.device,
                     )
 
-                    self.worker.function_worker.run_swapper_alphaface(
-                        input_face_disc, latent, swapper_output
-                    )
+                    run_one(input_face_disc, latent, swapper_output)
 
                     swapper_output = swapper_output.squeeze(0)
                     valid_output = torch.logical_and(
@@ -1219,8 +1251,9 @@ class PipelineProcessor:
 
         sec_enabled = parameters.get("SecondarySwapperEnableToggle", False)
         sec_model = parameters.get("SecondarySwapModelSelection", "AlphaFace")
-        _only_256 = (swapper_model == "AlphaFace") and (
-            not sec_enabled or sec_model == "AlphaFace"
+        # Only Inswapper128 reads the 384/128 px crops.
+        _only_256 = swapper_model != "Inswapper128" and (
+            not sec_enabled or sec_model != "Inswapper128"
         )
 
         original_face_512, original_face_384, original_face_256, original_face_128 = (
@@ -1407,6 +1440,7 @@ class PipelineProcessor:
                     {
                         "Inswapper128",
                         "AlphaFace",
+                        *hyperswap_models,
                     }
                 )
 
@@ -1421,6 +1455,7 @@ class PipelineProcessor:
                     )
                     sec_parameters["SwapperResSelection"] = sec_res_choice
                     sec_parameters["AlphaFaceResSelection"] = sec_res_choice
+                    sec_parameters["HyperSwapResSelection"] = sec_res_choice
 
                     strength_enabled = parameters.get("StrengthEnableToggle", False)
                     if strength_enabled:

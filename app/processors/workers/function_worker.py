@@ -469,6 +469,12 @@ class FunctionWorker:
     ) -> np.ndarray | None:
         return self.face_swappers.calc_swapper_latent_alphaface(source_embedding)
 
+    def calc_swapper_latent_hyperswap(self, source_embedding):
+        return self.face_swappers.calc_swapper_latent_hyperswap(source_embedding)
+
+    def run_swapper_hyperswap(self, model_name, images, embedding, output):
+        self.face_swappers.run_swapper_hyperswap(model_name, images, embedding, output)
+
     def run_swapper_alphaface(
         self, image: torch.Tensor, embedding: torch.Tensor, output: torch.Tensor
     ) -> None:

@@ -1,3 +1,4 @@
+import functools
 import math
 from typing import TYPE_CHECKING, Any
 
@@ -46,6 +47,8 @@ class FrameEnhancers:
             "BSRGan-x4": "BSRGANx4",
             "UltraSharp-x4": "UltraSharpx4",
             "UltraMix-x4": "UltraMixx4",
+            "ClearReality-x4": "ClearRealityx4",
+            "SPAN-Kendata-x4": "SPANKendatax4",
             "RealEsr-General-x4v3": "RealEsrx4v3",
             "DeOldify-Artistic": "DeoldifyArt",
             "DeOldify-Stable": "DeoldifyStable",
@@ -158,6 +161,12 @@ class FrameEnhancers:
             "BSRGan-x4": self.run_bsrganx4,
             "UltraSharp-x4": self.run_ultrasharpx4,
             "UltraMix-x4": self.run_ultramixx4,
+            "ClearReality-x4": functools.partial(
+                self._run_enhancer_model, "ClearRealityx4"
+            ),
+            "SPAN-Kendata-x4": functools.partial(
+                self._run_enhancer_model, "SPANKendatax4"
+            ),
             "RealEsr-General-x4v3": self.run_realesrx4v3,
         }
 
@@ -424,6 +433,8 @@ class FrameEnhancers:
                 | "BSRGan-x4"
                 | "UltraSharp-x4"
                 | "UltraMix-x4"
+                | "ClearReality-x4"
+                | "SPAN-Kendata-x4"
                 | "RealEsr-General-x4v3"
             ):
                 tile_size = 512

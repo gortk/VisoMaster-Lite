@@ -13,6 +13,9 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
         "options": [
             "Inswapper128",
             "AlphaFace",
+            "HyperSwap1a",
+            "HyperSwap1b",
+            "HyperSwap1c",
         ],
         "default": "Inswapper128",
         "help": (
@@ -20,6 +23,8 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "(VRAM costs are APPROXIMATE and only as a guide):\n\n"
             "• Inswapper128 — Fast, general-purpose; best for speed (~1–2 GB)\n"
             "• AlphaFace — Strong identity; better for angled faces (~2–3 GB)\n"
+            "• HyperSwap 1a / 1b / 1c — 256px; 1a most stable, 1b often the\n"
+            "  sharpest but can fail on some faces (research use only)\n"
             "\n"
             "💡 Recommended models are: AlphaFace and Inswapper128"
             ),
@@ -56,6 +61,19 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
                 "💡 Recommended to set this to 'Auto'"
             ),
         },
+        "HyperSwapResSelection": {
+            "level": 2,
+            "label": "Swapper Resolution",
+            "options": ["256", "512", "Auto"],
+            "default": "Auto",
+            "parentSelection": "SwapModelSelection",
+            "requiredSelectionValue": [["HyperSwap1a", "HyperSwap1b", "HyperSwap1c"]],
+            "help": (
+                "Rendering resolution for HyperSwap. 256 is native and fastest.\n"
+                "512 runs four phase-shifted tiles (about 4x slower).\n"
+                "Auto selects 512 only when the face is large enough."
+            ),
+        },
         "SecondarySwapperEnableToggle": {
             "level": 1,
             "label": "Secondary Swapper",
@@ -71,6 +89,9 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             "options": [
                 "Inswapper128",
                 "AlphaFace",
+                "HyperSwap1a",
+                "HyperSwap1b",
+                "HyperSwap1c",
             ],
             "default": "AlphaFace",
             "parentToggle": "SecondarySwapperEnableToggle",
@@ -490,6 +511,17 @@ SWAPPER_LAYOUT_DATA: Any = {  # noqa: F811
             ),
             "exec_function": control_actions.handle_face_mask_state_change,
             "exec_function_args": ["DFLXSegEnableToggle"],
+        },
+        "XSegModelSelection": {
+            "level": 2,
+            "label": "XSeg Model",
+            "options": ["DFL XSeg", "XSeg 3"],
+            "default": "DFL XSeg",
+            "parentToggle": "DFLXSegEnableToggle",
+            "requiredToggleValue": True,
+            "help": "Which XSeg occlusion model to use. Compare on your own footage.",
+            "exec_function": control_actions.handle_xseg_model_selection_change,
+            "exec_function_args": ["XSegModelSelection"],
         },
         "XSegExcludeInnerMouthToggle": {
             "level": 2,
